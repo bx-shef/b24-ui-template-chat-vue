@@ -1,23 +1,43 @@
-# Bitrix24 UI · chat-vue
+# Методическая · Диалоги учебного центра
 
-Локальные диалоги с прямыми ссылками, отменой и повтором ответа. Данные демонстрационные. Для запуска нужен Node.js 24. Версия пакета `@bxshefby/b24ui-nuxt` — `2.16.1`.
+Координатор учебного центра ведёт отдельные диалоги о пробном уроке, переносе занятия и подборе группы.
+
+[Открыть демо](https://chat-vue.templates.bx-shef.by/) · [Возможность Битрикс24: Мессенджер](https://www.bitrix24.ru/features/company/chat/)
+
+## Что попробовать
+
+Создайте диалог, выберите тему и отправьте сообщение. Прямая ссылка открывает диалог в браузере, где он был создан. Переписка хранится в localStorage; доступа к общему серверу сообщений нет.
+
+## Запуск
+
+Node.js 24, Vue и Vite, компоненты Bitrix24 UI. Для демо не нужны токены, портал или персональные данные.
 
 ```sh
 npm ci
+npm run dev
+```
+
+Проверка перед публикацией:
+
+```sh
 npm run lint
-npm run build
 npm run typecheck
+npm run build
 npm run preview
 ```
 
-[Upstream](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
+Для прямых ссылок на клиентские маршруты настройте возврат index.html.
 
 ## Предпросмотр
 
-![Chat · Vue/Vite · Bitrix24 UI](screenshots/desktop.png)
+![Диалоги учебного центра](screenshots/desktop.png)
 
-[Мобильный экран](screenshots/mobile.png)
+[Мобильный экран](screenshots/mobile.png) · [Описание для поисковых ассистентов](https://chat-vue.templates.bx-shef.by/llms.txt)
 
-## Ресурсы BX-SHEF
+## Источники и другие примеры
 
-[Bitrix24 UI](https://b24-ui.bx-shef.by/) · [JS SDK](https://b24-js-sdk.bx-shef.by/) · [Icons](https://b24-icons.bx-shef.by/)
+[Исходный шаблон](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
+
+[Классная комната](https://starter.templates.bx-shef.by/) · [Дело и слово](https://starter-vue.templates.bx-shef.by/) · [Лавка заказов](https://dashboard.templates.bx-shef.by/) · [Контур мебели](https://dashboard-vue.templates.bx-shef.by/) · [Смена](https://docs.templates.bx-shef.by/) · [Форма дерева](https://landing.templates.bx-shef.by/) · [Маршрут](https://saas.templates.bx-shef.by/) · [Стол сервиса](https://chat.templates.bx-shef.by/) · [Бригада](https://calendar.templates.bx-shef.by/) · [Практика](https://editor.templates.bx-shef.by/)
+
+[UI](https://b24-ui.bx-shef.by/) · [JS SDK](https://b24-js-sdk.bx-shef.by/) · [Icons](https://b24-icons.bx-shef.by/)
