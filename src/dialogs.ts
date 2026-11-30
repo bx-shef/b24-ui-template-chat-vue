@@ -16,7 +16,7 @@ const key = 'b24-chat-vue-dialogs-v1'
 function readDialogs(): Dialog[] {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (Array.isArray(saved) && saved.length && saved.every(item =>
+    if (Array.isArray(saved) && saved.every(item =>
       item && typeof item.id === 'string' && typeof item.title === 'string' && Array.isArray(item.messages)
       && item.messages.every((message: Message) => message && ['user', 'assistant'].includes(message.role)
         && Array.isArray(message.parts) && message.parts.every(part => part?.type === 'text' && typeof part.text === 'string')))
@@ -24,7 +24,7 @@ function readDialogs(): Dialog[] {
   } catch {
     // Start with a local conversation when storage is unavailable.
   }
-  return [{ id: 'first', title: 'Первый диалог', messages: [] }]
+  return []
 }
 
 export const dialogs = ref(readDialogs())

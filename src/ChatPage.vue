@@ -1,28 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { dialogs, storageError } from './dialogs'
-
 const route = useRoute()
 const router = useRouter()
-const dialog = computed(() => dialogs.value.find((item) => item.id === route.params.id))
-function createDialog() {
-  const id = crypto.randomUUID()
-  dialogs.value.push({ id, title: 'Новый диалог', messages: [] })
-  router.push('/chat/' + id)
-}
-
-const input = ref('')
-const status = ref<'ready' | 'submitted' | 'error'>('ready')
-const failNext = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-
-function append(role: 'user' | 'assistant', text: string) {
-  if (!dialog.value) return
-  if (!dialog.value.messages.length && role === 'user') dialog.value.title = text.slice(0, 48)
-  dialog.value.messages.push({ id: crypto.randomUUID(), role, parts: [{ type: 'text', text }] })
-}
-
+const chatId = computed(() => String(route.params.id ?? ''))
+const go = (path: string) => router.push(path)
 const scenarios = [
   {
     title: 'Пробный урок',
@@ -37,156 +20,253 @@ const scenarios = [
     reply: 'Уточните уровень и цель ученика. Предложите группу с подходящим расписанием.'
   }
 ]
-function respond() {
-  const last = dialog.value?.messages?.at(-1)?.parts.find((part) => part.type === 'text')
-  const text = last?.type === 'text' ? last.text.toLowerCase() : ''
-  const answer =
-    scenarios.find((item) => text.includes(item.title.toLowerCase()))?.reply ??
-    'Выберите сценарий: пробный урок, перенос занятия, подбор группы.'
+const dialog = computed(() => dialogs.value.find((item) => item.id === chatId.value))
+const messages = computed(() => dialog.value?.messages ?? [])
+const input = ref('')
+const status = ref<'ready' | 'submitted' | 'error'>('ready')
+const navigating = ref(false)
+const menuOpen = ref(false)
+const collapsed = ref(false)
+const failNext = ref(false)
+const search = ref('')
+const action = ref<'rename' | 'delete' | null>(null)
+const newTitle = ref('')
+const visibleDialogs = computed(() =>
+  dialogs.value.filter((item) =>
+    item.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())
+  )
+)
+const history = ref<HTMLElement>()
+let timer: ReturnType<typeof setTimeout> | undefined
 
+function cancel() {
+  clearTimeout(timer)
+  status.value = 'ready'
+}
+watch(chatId, () => {
+  cancel()
+  input.value = ''
+  menuOpen.value = false
+  action.value = null
+})
+watch(
+  () => messages.value.length,
+  () => {
+    if (history.value) history.value.scrollTop = history.value.scrollHeight
+  },
+  { flush: 'post' }
+)
+onBeforeUnmount(cancel)
+
+function respond() {
+  const target = dialog.value
+  if (!target || status.value === 'submitted') return
+  const question =
+    target.messages
+      .filter((item) => item.role === 'user')
+      .at(-1)
+      ?.parts[0]?.text.toLowerCase() ?? ''
+  const answer =
+    scenarios.find((item) => question.includes(item.title.toLowerCase()))?.reply ??
+    'Выберите сценарий: пробный урок, перенос занятия, подбор группы.'
   const fail = failNext.value
   failNext.value = false
   status.value = 'submitted'
   timer = setTimeout(() => {
-    timer = undefined
     if (fail) {
       status.value = 'error'
       return
     }
-    append('assistant', answer)
+    target.messages.push({
+      id: crypto.randomUUID(),
+      role: 'assistant',
+      parts: [{ type: 'text', text: answer }]
+    })
     status.value = 'ready'
   }, 650)
 }
-
-function send() {
-  const text = input.value.trim()
-  if (!text || status.value === 'submitted') return
-  append('user', text)
-  input.value = ''
-  respond()
+async function send(question = input.value) {
+  const text = question.trim()
+  if (!text || navigating.value || status.value === 'submitted') return
+  navigating.value = true
+  try {
+    if (!chatId.value) {
+      const id = crypto.randomUUID()
+      dialogs.value.unshift({ id, title: text.slice(0, 48), messages: [] })
+      await go('/chat/' + id)
+    }
+    if (!dialog.value) return
+    dialog.value.messages.push({
+      id: crypto.randomUUID(),
+      role: 'user',
+      parts: [{ type: 'text', text }]
+    })
+    input.value = ''
+    respond()
+  } finally {
+    navigating.value = false
+  }
 }
-
-function cancel() {
-  clearTimeout(timer)
-  timer = undefined
-  status.value = 'ready'
-}
-
 function clear() {
   cancel()
   if (dialog.value) dialog.value.messages = []
   input.value = ''
-  failNext.value = false
 }
-
-onBeforeUnmount(cancel)
-const menuOpen = ref(false)
-const collapsed = ref(false)
+async function applyAction() {
+  const target = dialog.value
+  if (!target) return
+  if (action.value === 'delete') {
+    cancel()
+    await go('/')
+    dialogs.value = dialogs.value.filter((item) => item.id !== target.id)
+  } else if (newTitle.value.trim()) target.title = newTitle.value.trim()
+  action.value = null
+}
+function rename() {
+  newTitle.value = dialog.value?.title ?? ''
+  action.value = 'rename'
+}
 </script>
 
 <template>
-  <B24DashboardGroup
-    as="main"
-    :persistent="false"
-    class="relative inset-auto overflow-visible min-h-[72vh]"
-  >
-    <B24DashboardSidebar
-      v-model:open="menuOpen"
-      v-model:collapsed="collapsed"
-      collapsible
-      :collapsed-size="64"
-      :b24ui="{ root: 'min-h-0', body: 'min-w-0' }"
-    >
-      <template #header
-        ><B24DashboardSidebarCollapse
-          class="hidden lg:inline-flex"
-          aria-label="Свернуть или развернуть панель"
-      /></template>
+  <B24DashboardGroup as="main" :persistent="false">
+    <B24DashboardSidebar v-model:open="menuOpen" v-model:collapsed="collapsed" collapsible>
+      <template #header="{ collapsed: compact }">
+        <B24Button v-if="!compact" to="/" label="Методическая" color="air-tertiary-no-accent" />
+        <B24DashboardSidebarCollapse class="hidden lg:inline-flex" />
+      </template>
       <template #default="{ collapsed: compact }">
-        <nav v-if="!compact" aria-label="Диалоги" class="grid gap-2">
-          <strong>Диалоги координатора</strong>
-          <div class="flex flex-wrap gap-2">
-            <B24Button
-              v-for="item in dialogs"
-              :key="item.id"
-              :to="'/chat/' + item.id"
-              :label="item.title"
-              :aria-current="item.id === route.params.id ? 'page' : undefined"
-              :color="item.id === route.params.id ? 'air-secondary-accent' : 'air-secondary'"
-            />
-            <B24Button color="air-primary" label="Создать диалог" @click="createDialog" />
-          </div>
+        <nav v-if="!compact" class="grid gap-3" aria-label="История диалогов">
+          <B24Button label="Создать диалог" color="air-primary" to="/" @click="menuOpen = false" />
+          <B24Input v-model="search" placeholder="Найти диалог" aria-label="Найти диалог" />
+          <B24Button
+            v-for="item in visibleDialogs"
+            :key="item.id"
+            :to="'/chat/' + item.id"
+            :label="item.title"
+            :aria-current="chatId === item.id ? 'page' : undefined"
+            :color="chatId === item.id ? 'air-selection' : 'air-tertiary-no-accent'"
+          />
+          <p v-if="search && !visibleDialogs.length">Диалог не найден.</p>
+        </nav>
+      </template>
+      <template #footer="{ collapsed: compact }"
+        ><div v-if="!compact" class="grid gap-2">
           <details>
             <summary>Настройки демо</summary>
-            <template v-if="dialog">
-              <div class="flex flex-wrap gap-2">
-                <B24Button label="Очистить историю" @click="clear" />
-                <label class="self-center"
-                  ><input v-model="failNext" type="checkbox" > Ошибка следующего ответа</label
-                >
-              </div>
-            </template>
+            <B24Switch v-model="failNext" label="Ошибка следующего ответа" />
+            <B24Button v-if="dialog" label="Очистить историю" @click="clear" />
           </details>
-        </nav></template
-      >
+          <B24Button
+            color="air-tertiary-no-accent"
+            to="https://www.bitrix24.ru/features/company/chat/"
+            label="Возможности Битрикс24"
+          />
+          <B24Button
+            color="air-tertiary-no-accent"
+            to="https://calendar.templates.bx-shef.by/"
+            label="Следующий пример"
+          /></div
+      ></template>
     </B24DashboardSidebar>
-    <B24DashboardPanel :b24ui="{ root: 'min-h-0' }">
-      <div class="lg:hidden px-4 pt-3">
-        <B24Button label="История диалогов" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen" />
-      </div>
-      <div class="workspace-main conversation">
+    <B24DashboardPanel class="bg-(--ui-color-bg-content-primary)">
+      <B24DashboardNavbar
+        :as="{ title: 'span' }"
+        :title="dialog?.title"
+        :toggle="false"
+      >
+        <template #toggle
+          ><B24Button
+            class="lg:hidden"
+            label="История диалогов"
+            :aria-expanded="menuOpen"
+            @click="menuOpen = !menuOpen"
+        /></template>
+        <template #right><B24ColorModeButton /><B24DropdownMenu v-if="dialog"
+            :items="[
+              { label: 'Переименовать', onSelect: rename },
+              { label: 'Удалить', onSelect: () => (action = 'delete') }
+            ]"
+          >
+            <B24Button label="Действия с диалогом" use-dropdown /> </B24DropdownMenu
+        ></template>
+      </B24DashboardNavbar>
+      <B24Container
+        class="flex min-h-0 flex-1 flex-col w-full max-w-3xl py-5 gap-4"
+        :class="messages.length ? '' : 'justify-center'"
+      >
         <p v-if="storageError" role="alert">Историю не удалось сохранить в браузере.</p>
-        <p v-if="!dialog">Диалог не найден.</p>
+        <template v-if="chatId && !dialog"
+          ><h1>Диалог не найден.</h1>
+          <B24Button to="/" label="Начать диалог"
+        /></template>
         <template v-else>
-          <h1>Диалоги учебного центра</h1>
-          <p class="chat-intro">
-            Выберите тему или введите вопрос. Ответы воспроизводят локальный учебный сценарий.
-          </p>
-          <div class="suggestions">
-            <B24Button
-              v-for="item in scenarios"
-              :key="item.title"
-              :label="item.title"
-              @click="input = item.title"
-            />
+          <h1 :class="messages.length ? 'sr-only' : 'text-3xl sm:text-4xl font-bold'">
+            {{ messages.length ? dialog?.title : 'Диалоги учебного центра' }}
+          </h1>
+          <div v-if="messages.length" ref="history" class="flex-1 min-h-0 overflow-y-auto">
+            <B24ChatMessages :messages="messages" :status="status"
+              ><template #actions="{ message }">
+                <B24Button
+                  v-if="message.role === 'user'"
+                  label="Вставить в поле ввода"
+                  @click="input = messages.find((item) => item.id === message.id)?.parts[0]?.text ?? ''"
+                /> </template
+            ></B24ChatMessages>
           </div>
-          <B24ChatMessages :messages="dialog.messages" :status="status">
-            <template #actions="{ message }">
-              <B24Button
-                v-if="message.role === 'user'"
-                label="Вставить в поле ввода"
-                @click="
-                  input =
-                    dialog?.messages
-                      .find((item) => item.id === message.id)
-                      ?.parts.map((part) => part.text)
-                      .join('') ?? ''
-                "
-              />
-            </template>
-          </B24ChatMessages>
           <p v-if="status === 'submitted'" role="status">Подготовка ответа…</p>
-          <div v-if="status === 'error'" class="grid justify-items-start gap-2">
-            <p role="alert">Не удалось получить ответ.</p>
-            <B24Button label="Повторить ответ" @click="respond" />
-          </div>
-          <B24ChatPrompt v-model="input" :status="status" placeholder="Сообщение" @submit="send">
+          <p v-if="status === 'error'" role="alert">Не удалось получить ответ.</p>
+          <B24ChatPrompt v-model="input" :status="status" placeholder="Сообщение" @submit="send()">
             <B24ChatPromptSubmit
               :status="status"
               color="air-primary"
-              :disabled="status === 'ready' && !input.trim()"
+              :disabled="navigating || (status === 'ready' && !input.trim())"
               :aria-label="
                 status === 'submitted'
                   ? 'Отменить ответ'
                   : status === 'error'
-                    ? 'Повторить'
+                    ? 'Повторить ответ'
                     : 'Отправить'
               "
               @stop="cancel"
               @reload="respond"
             />
           </B24ChatPrompt>
+          <div v-if="!messages.length" class="flex flex-wrap gap-2">
+            <B24Button
+              v-for="item in scenarios"
+              :key="item.title"
+              :label="item.title"
+              size="sm"
+              rounded
+              color="air-secondary"
+              @click="send(item.title)"
+            />
+          </div>
         </template>
-      </div> </B24DashboardPanel
-  ></B24DashboardGroup>
+      </B24Container>
+    </B24DashboardPanel>
+    <B24Modal
+      :open="!!action"
+      :title="action === 'rename' ? 'Переименовать диалог' : 'Удалить диалог?'"
+      @update:open="
+        (open: boolean) => {
+          if (!open) action = null
+        }
+      "
+    >
+      <template #body
+        ><form class="grid gap-3" @submit.prevent="applyAction">
+          <B24FormField v-if="action === 'rename'" label="Название диалога"
+            ><B24Input v-model="newTitle" required
+          /></B24FormField>
+          <p v-else>Переписка исчезнет из истории этого браузера.</p>
+          <B24Button
+            :label="action === 'rename' ? 'Сохранить название' : 'Удалить переписку'"
+            type="submit"
+            :color="action === 'rename' ? 'air-primary' : 'air-primary-alert'"
+          /></form
+      ></template>
+    </B24Modal>
+  </B24DashboardGroup>
 </template>
