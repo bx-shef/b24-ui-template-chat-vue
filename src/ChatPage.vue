@@ -114,7 +114,7 @@ const collapsed = ref(false)
               :aria-current="item.id === route.params.id ? 'page' : undefined"
               :color="item.id === route.params.id ? 'air-secondary-accent' : 'air-secondary'"
             />
-            <B24Button label="Создать диалог" @click="createDialog" />
+            <B24Button color="air-primary" label="Создать диалог" @click="createDialog" />
           </div>
           <details>
             <summary>Настройки демо</summary>
@@ -171,13 +171,20 @@ const collapsed = ref(false)
             <B24Button label="Повторить ответ" @click="respond" />
           </div>
           <B24ChatPrompt v-model="input" :status="status" placeholder="Сообщение" @submit="send">
-            <B24Button
-              v-if="status === 'submitted'"
-              type="button"
-              label="Отменить ответ"
-              @click="cancel"
+            <B24ChatPromptSubmit
+              :status="status"
+              color="air-primary"
+              :disabled="status === 'ready' && !input.trim()"
+              :aria-label="
+                status === 'submitted'
+                  ? 'Отменить ответ'
+                  : status === 'error'
+                    ? 'Повторить'
+                    : 'Отправить'
+              "
+              @stop="cancel"
+              @reload="respond"
             />
-            <B24Button v-else type="submit" label="Отправить" :disabled="!input.trim()" />
           </B24ChatPrompt>
         </template>
       </div> </B24DashboardPanel
