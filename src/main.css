@@ -77,7 +77,7 @@
   padding: clamp(1rem, 4vw, 4rem);
   min-width: 0;
 }
-.workspace h1,
+.workspace-main h1,
 .document h1 {
   font-size: clamp(2rem, 4vw, 3.3rem);
   line-height: 1.1;
@@ -85,7 +85,7 @@
   font-weight: 720;
   margin: 0 0 1rem;
 }
-.workspace h2 {
+.workspace-main h2 {
   font-weight: 650;
 }
 @media (max-width: 760px) {
