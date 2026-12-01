@@ -7,6 +7,7 @@ interface Message {
 }
 
 interface Dialog {
+  lessonSlot?: string
   id: string
   title: string
   messages: Message[]
