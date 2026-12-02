@@ -19,9 +19,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run build
       - run: npm run typecheck
       - run: npm run test --if-present
-      - run: npm run build
       - name: Chromium на собранном приложении
         run: |
           set -euo pipefail
