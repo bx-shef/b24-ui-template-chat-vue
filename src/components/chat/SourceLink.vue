@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import GoToMIcon from '@bitrix24/b24icons-vue/outline/GoToMIcon'
-
 defineProps<{
   url: string
   favicon: string
@@ -14,7 +12,7 @@ defineProps<{
     target="_blank"
     :avatar="{ src: favicon }"
     :label="label"
-    :trailing-icon="GoToMIcon"
+    trailing-icon="i-bx24-outline-go-to-m"
     size="xs"
     color="air-tertiary-no-accent"
     class="rounded-full align-middle"

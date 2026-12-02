@@ -1,10 +1,4 @@
 <script setup lang="ts">
-import AlertIcon from '@bitrix24/b24icons-vue/outline/AlertIcon'
-import CircleCheckIcon from '@bitrix24/b24icons-vue/outline/CircleCheckIcon'
-import EarthIcon from '@bitrix24/b24icons-vue/outline/EarthIcon'
-import LockMIcon from '@bitrix24/b24icons-vue/outline/LockMIcon'
-import ShareIcon from '@bitrix24/b24icons-vue/outline/ShareIcon'
-
 import { ref, computed } from 'vue'
 import { $fetch } from 'ofetch'
 import { useClipboard } from '@vueuse/core'
@@ -33,13 +27,13 @@ const options = [
     value: 'private' as const,
     label: 'Личный чат',
     description: 'Доступ только для вас',
-    icon: LockMIcon
+    icon: 'i-bx24-outline-lock-m'
   },
   {
     value: 'public' as const,
     label: 'По ссылке',
     description: 'Любой человек со ссылкой',
-    icon: EarthIcon
+    icon: 'i-bx24-outline-earth'
   }
 ]
 
@@ -60,7 +54,7 @@ async function updateVisibility(value: 'public' | 'private') {
     emit('update:visibility', previous)
     toast.add({
       description: 'Не удалось обновить доступ',
-      icon: AlertIcon,
+      icon: 'i-bx24-outline-alert',
       color: 'air-primary-alert'
     })
   } finally {
@@ -88,7 +82,7 @@ function copyLink() {
     <B24Tooltip text="Поделиться чатом">
       <B24Button
         color="air-tertiary-no-accent"
-        :icon="ShareIcon"
+        icon="i-bx24-outline-share"
         aria-label="Поделиться чатом"
       />
     </B24Tooltip>
@@ -103,8 +97,8 @@ function copyLink() {
           class="flex items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-elevated/50 disabled:opacity-50 data-[selected=true]:bg-elevated/50"
           @click="updateVisibility(option.value)"
         >
-          <component
-            :is="option.icon"
+          <B24Icon
+            :name="option.icon"
             class="size-5 text-muted shrink-0"
           />
 
@@ -117,9 +111,9 @@ function copyLink() {
             </p>
           </div>
 
-          <component
-            :is="CircleCheckIcon"
+          <B24Icon
             v-if="visibility === option.value"
+            name="i-bx24-outline-circle-check"
             class="size-5 text-primary shrink-0"
           />
         </button>

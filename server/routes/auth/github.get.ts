@@ -1,11 +1,12 @@
 import { FetchError, $fetch } from 'ofetch'
-import { getRandomValues } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { H3Event } from 'nitro'
 import { defineHandler, HTTPError } from 'nitro'
 import { getQuery, redirect, getRequestURL, setCookie, deleteCookie, getCookie } from 'nitro/h3'
 import { withQuery } from 'ufo'
 import { defu } from 'defu'
 import type { Endpoints } from '@octokit/types'
+import { useDrizzle, tables, eq } from '../../utils/drizzle'
 import { useUserSession } from '../../utils/session'
 
 interface RequestAccessTokenResponse {
@@ -35,7 +36,7 @@ export default defineHandler(async (event: H3Event) => {
     throw new HTTPError({
       statusCode: 401,
       message: `GitHub login failed: ${query.error || 'Unknown error'}`,
-      data: query,
+
     })
   }
 
@@ -48,31 +49,27 @@ export default defineHandler(async (event: H3Event) => {
   }
 
   const requestURL = getRequestURL(event)
-  const redirectURL = `${requestURL.protocol}//${requestURL.host}${requestURL.pathname}`
-  const state = await handleState(event)
+  const redirectURL = process.env.GITHUB_OAUTH_REDIRECT_URI || requestURL.origin + requestURL.pathname
 
   if (!query.code) {
+    const state = randomBytes(24).toString('base64url')
+    setCookie(event, 'github-auth-state', state, {
+      httpOnly: true, sameSite: 'lax', secure: new URL(redirectURL).protocol === 'https:', path: '/auth/github', maxAge: 600
+    })
 
     return redirect(
       withQuery('https://github.com/login/oauth/authorize' as string, {
         client_id: config.clientId,
         redirect_uri: redirectURL,
         state,
-        // scope: 'repo'
       }),
     )
   }
 
-  if (query.state !== state) {
-    throw new HTTPError({
-      statusCode: 500,
-      message: 'Invalid state',
-      data: {
-        query,
-        state,
-      },
-    })
-  }
+  const expectedState = getCookie(event, 'github-auth-state')
+  deleteCookie(event, 'github-auth-state', { path: '/auth/github' })
+  if (!query.state || !expectedState || query.state !== expectedState)
+    throw new HTTPError({ statusCode: 400, message: 'Не удалось подтвердить вход через GitHub. Начните вход заново.' })
 
   const token = await requestAccessToken('https://github.com/login/oauth/access_token' as string, {
     body: {
@@ -104,6 +101,9 @@ export default defineHandler(async (event: H3Event) => {
   // Success
   const session = await useUserSession(event)
 
+  if (!session.data.user && session.id) {
+    await useDrizzle().update(tables.chats).set({ userId: String(user.id) }).where(eq(tables.chats.userId, session.id))
+  }
   await session.update(defu({
     user: {
       id: user.id.toString(),
@@ -141,27 +141,4 @@ async function requestAccessToken(url: string, options: RequestAccessTokenOption
     }
     throw error
   })
-}
-
-async function handleState(event: H3Event) {
-  let state = getCookie(event, 'github-auth-state')
-  if (state) {
-    deleteCookie(event, 'github-auth-state')
-    return state
-  }
-
-  state = encodeBase64Url(getRandomBytes(8))
-  setCookie(event, 'github-auth-state', state)
-  return state
-}
-
-function encodeBase64Url(input: Uint8Array): string {
-  return btoa(String.fromCharCode.apply(null, Array.from(input)))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '')
-}
-
-function getRandomBytes(size: number = 32) {
-  return getRandomValues(new Uint8Array(size))
 }

@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import AiReflectionIcon from '@bitrix24/b24icons-vue/outline/AiReflectionIcon'
-import AttachIcon from '@bitrix24/b24icons-vue/outline/AttachIcon'
-import EarthIcon from '@bitrix24/b24icons-vue/outline/EarthIcon'
-import PlusMIcon from '@bitrix24/b24icons-vue/outline/PlusMIcon'
-
 import { useModels } from '../../composables/useModels'
 import { computed } from 'vue'
 import type { DropdownMenuItem } from '@bxshefby/b24ui-nuxt'
@@ -14,30 +9,31 @@ const props = defineProps<{
   open?: () => void
 }>()
 
-const { config } = useModels()
+const { selected } = useModels()
 const { webSearch, reasoning } = useChatSettings()
 
 const items = computed<DropdownMenuItem[][]>(() => [props.open
   ? [{
       label: 'Прикрепить файлы',
-      icon: AttachIcon,
+      icon: 'i-bx24-outline-attach',
       onSelect: () => props.open?.()
     }]
   : [], [{
   label: 'Поиск в интернете',
-  disabled: !config.value.webSearch,
-  icon: EarthIcon,
+  disabled: !selected.value?.webSearch,
+  icon: 'i-bx24-outline-earth',
   type: 'checkbox',
-  checked: webSearch.value,
+  checked: Boolean(selected.value?.webSearch && webSearch.value),
   onUpdateChecked: (checked: boolean) => {
     webSearch.value = checked
   },
   onSelect: (e: Event) => e.preventDefault()
 }, {
   label: 'Рассуждения',
-  icon: AiReflectionIcon,
+  disabled: !selected.value?.reasoning,
+  icon: 'i-bx24-outline-ai-reflection',
   type: 'checkbox',
-  checked: reasoning.value,
+  checked: Boolean(selected.value?.reasoning && reasoning.value),
   onUpdateChecked: (checked: boolean) => {
     reasoning.value = checked
   },
@@ -53,7 +49,7 @@ const items = computed<DropdownMenuItem[][]>(() => [props.open
     size="sm"
   >
     <B24Button
-      :icon="PlusMIcon"
+      icon="i-bx24-outline-plus-m"
       color="air-tertiary-no-accent"
       size="sm"
       aria-label="Параметры сообщения"

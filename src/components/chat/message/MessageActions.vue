@@ -1,11 +1,4 @@
 <script setup lang="ts">
-import CopyIcon from '@bitrix24/b24icons-vue/outline/CopyIcon'
-import DislikeIcon from '@bitrix24/b24icons-vue/outline/DislikeIcon'
-import DoubleCheckIcon from '@bitrix24/b24icons-vue/outline/DoubleCheckIcon'
-import EditMIcon from '@bitrix24/b24icons-vue/outline/EditMIcon'
-import LikeIcon from '@bitrix24/b24icons-vue/outline/LikeIcon'
-import RefreshIcon from '@bitrix24/b24icons-vue/outline/RefreshIcon'
-
 import { ref, computed } from 'vue'
 import type { UIMessage } from 'ai'
 import { isFileUIPart } from 'ai'
@@ -60,7 +53,7 @@ function copy() {
       <B24Button
         size="sm"
         :color="copied ? 'air-primary' : 'air-tertiary-no-accent'"
-        :icon="copied ? DoubleCheckIcon : CopyIcon"
+        :icon="copied ? 'i-bx24-outline-double-check' : 'i-bx24-outline-copy'"
         aria-label="Скопировать ответ"
         @click="copy"
       />
@@ -70,7 +63,7 @@ function copy() {
       <B24Button
         size="sm"
         :color="vote === true ? 'air-primary-success' : 'air-tertiary-no-accent'"
-        :icon="LikeIcon"
+        icon="i-bx24-outline-like"
         aria-label="Хороший ответ"
         @click="emit('vote', message, true)"
       />
@@ -80,7 +73,7 @@ function copy() {
       <B24Button
         size="sm"
         :color="vote === false ? 'air-primary-alert' : 'air-tertiary-no-accent'"
-        :icon="DislikeIcon"
+        icon="i-bx24-outline-dislike"
         aria-label="Плохой ответ"
         @click="emit('vote', message, false)"
       />
@@ -90,7 +83,7 @@ function copy() {
       <B24Button
         size="sm"
         color="air-tertiary-no-accent"
-        :icon="RefreshIcon"
+        icon="i-bx24-outline-refresh"
         aria-label="Повторить ответ"
         @click="emit('regenerate', message)"
       />
@@ -117,7 +110,7 @@ function copy() {
       <B24Button
         size="sm"
         color="air-tertiary-no-accent"
-        :icon="EditMIcon"
+        icon="i-bx24-outline-edit-m"
         aria-label="Изменить сообщение"
         @click="emit('edit', message)"
       />

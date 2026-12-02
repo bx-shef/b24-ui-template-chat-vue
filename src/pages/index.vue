@@ -1,11 +1,4 @@
 <script setup lang="ts">
-import ChatsIcon from '@bitrix24/b24icons-vue/outline/ChatsIcon'
-import CrmIcon from '@bitrix24/b24icons-vue/outline/CrmIcon'
-import GraphsDiagramIcon from '@bitrix24/b24icons-vue/outline/GraphsDiagramIcon'
-import SmartProcessIcon from '@bitrix24/b24icons-vue/outline/SmartProcessIcon'
-import SunIcon from '@bitrix24/b24icons-vue/outline/SunIcon'
-import TaskIcon from '@bitrix24/b24icons-vue/outline/TaskIcon'
-
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { $fetch } from 'ofetch'
@@ -60,31 +53,31 @@ function onSubmit() {
 const quickChats = [
   {
     label: 'Как Битрикс24 помогает отделу продаж?',
-    icon: CrmIcon
+    icon: 'i-bx24-outline-crm'
   },
   {
     label: 'Помоги составить план встречи',
-    icon: ChatsIcon
+    icon: 'i-bx24-outline-chats'
   },
   {
     label: 'Расскажи об автоматизации CRM',
-    icon: SmartProcessIcon
+    icon: 'i-bx24-outline-smart-process'
   },
   {
     label: 'Как составить отчёт по сделкам?',
-    icon: GraphsDiagramIcon
+    icon: 'i-bx24-outline-graphs-diagram'
   },
   {
     label: 'Как организовать задачи отдела?',
-    icon: TaskIcon
+    icon: 'i-bx24-outline-task'
   },
   {
     label: 'Какая погода в Минске?',
-    icon: SunIcon
+    icon: 'i-bx24-outline-sun'
   },
   {
     label: 'Построй график продаж',
-    icon: GraphsDiagramIcon
+    icon: 'i-bx24-outline-graphs-diagram'
   }
 ]
 </script>

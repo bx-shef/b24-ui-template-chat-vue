@@ -1,17 +1,10 @@
 <script setup lang="ts">
-import ChevronDownMIcon from '@bitrix24/b24icons-vue/outline/ChevronDownMIcon'
-import ContrastIcon from '@bitrix24/b24icons-vue/outline/ContrastIcon'
-import DeveloperResourcesIcon from '@bitrix24/b24icons-vue/outline/DeveloperResourcesIcon'
-import KnowledgeBaseIcon from '@bitrix24/b24icons-vue/outline/KnowledgeBaseIcon'
-import LogOutIcon from '@bitrix24/b24icons-vue/outline/LogOutIcon'
-import MoonIcon from '@bitrix24/b24icons-vue/outline/MoonIcon'
-import SunIcon from '@bitrix24/b24icons-vue/outline/SunIcon'
-import TemplateTaskIcon from '@bitrix24/b24icons-vue/outline/TemplateTaskIcon'
-
 import { computed } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import type { DropdownMenuItem } from '@bxshefby/b24ui-nuxt'
+import { accent, neutral, accents, neutrals } from '../composables/useChatTheme'
+import type { Ref } from 'vue'
 import { useUserSession } from '../composables/useUserSession'
 
 defineProps<{
@@ -22,12 +15,28 @@ const router = useRouter()
 const colorMode = useColorMode()
 const { user, clearSession } = useUserSession()
 
+function colorItems(options: Record<string, string>, selected: Ref<string>): DropdownMenuItem[] {
+  return Object.entries(options).map(([value, label]) => ({
+    label, type: 'checkbox', checked: selected.value === value,
+    onSelect(event: Event) { event.preventDefault(); selected.value = value }
+  }))
+}
+
 const items = computed<DropdownMenuItem[][]>(() => ([[{
+  type: 'label', label: user.value?.name,
+  avatar: { src: user.value?.avatar, alt: user.value?.name }
+}], [{
+  label: 'Палитра', icon: 'i-bx24-outline-palette',
+  children: [
+    { label: 'Акцентный цвет', children: colorItems(accents, accent) },
+    { label: 'Нейтральный цвет', children: colorItems(neutrals, neutral) }
+  ]
+}, {
   label: 'Оформление',
-  icon: ContrastIcon,
+  icon: 'i-bx24-outline-contrast',
   children: [{
     label: 'Светлая',
-    icon: SunIcon,
+    icon: 'i-bx24-outline-sun',
     type: 'checkbox',
     checked: colorMode.value === 'light',
     onSelect(e: Event) {
@@ -37,7 +46,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
     }
   }, {
     label: 'Тёмная',
-    icon: MoonIcon,
+    icon: 'i-bx24-outline-moon',
     type: 'checkbox',
     checked: colorMode.value === 'dark',
     onUpdateChecked(checked: boolean) {
@@ -51,7 +60,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   }]
 }], [{
   label: 'Шаблоны',
-  icon: TemplateTaskIcon,
+  icon: 'i-bx24-outline-template-task',
   children: [{
     label: 'Starter',
     to: 'https://starter-vue.templates.bx-shef.by/'
@@ -67,12 +76,12 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   }]
 }], [{
   label: 'Документация',
-  icon: KnowledgeBaseIcon,
+  icon: 'i-bx24-outline-knowledge-base',
   to: 'https://b24-ui.bx-shef.by/',
   target: '_blank'
 }, {
   label: 'Репозиторий GitHub',
-  icon: DeveloperResourcesIcon,
+  icon: 'i-bx24-outline-developer-resources',
   to: 'https://github.com/bx-shef/b24-ui-template-chat-vue',
   target: '_blank'
 }, {
@@ -80,7 +89,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   to: 'https://b24-ui.bx-shef.by/templates/'
 }], [{
   label: 'Выйти',
-  icon: LogOutIcon,
+  icon: 'i-bx24-outline-log-out',
   onSelect() {
     clearSession()
     router.push('/')
@@ -97,7 +106,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
     <B24Button
       v-bind="{
         label: collapsed ? undefined : (user?.name || user?.username),
-        trailingIcon: collapsed ? undefined : ChevronDownMIcon
+        trailingIcon: collapsed ? undefined : 'i-bx24-outline-chevron-down-m'
       }"
       :avatar="{
         src: user?.avatar || undefined,

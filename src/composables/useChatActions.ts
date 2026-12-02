@@ -1,5 +1,3 @@
-import AlertIcon from '@bitrix24/b24icons-vue/outline/AlertIcon'
-import TrashcanIcon from '@bitrix24/b24icons-vue/outline/TrashcanIcon'
 import { defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { $fetch } from 'ofetch'
@@ -45,7 +43,7 @@ export function useChatActions() {
     } catch {
       toast.add({
         description: 'Не удалось переименовать чат',
-        icon: AlertIcon,
+        icon: 'i-bx24-outline-alert',
         color: 'air-primary-alert'
       })
 
@@ -68,7 +66,7 @@ export function useChatActions() {
       toast.add({
         title: 'Чат удалён',
         description: 'История удалена',
-        icon: TrashcanIcon
+        icon: 'i-bx24-outline-trashcan'
       })
 
       removeChat(id)
@@ -81,7 +79,7 @@ export function useChatActions() {
     } catch {
       toast.add({
         description: 'Не удалось удалить чат',
-        icon: AlertIcon,
+        icon: 'i-bx24-outline-alert',
         color: 'air-primary-alert'
       })
 

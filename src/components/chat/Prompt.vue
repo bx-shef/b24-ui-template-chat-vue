@@ -52,7 +52,7 @@ function appendTranscript(text: string) {
     v-model="input"
     v-model:files="files"
     v-model:queue="queue"
-    accept="image/png,image/jpeg,image/webp,application/pdf"
+    accept="image/*,application/pdf"
     :status="status"
     :error="error"
     :disabled="disabled"

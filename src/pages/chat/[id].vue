@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import AlertIcon from '@bitrix24/b24icons-vue/outline/AlertIcon'
-
 import { ref, computed, watch, onMounted } from 'vue'
 import { $fetch } from 'ofetch'
 import { useChat } from '@ai-sdk/vue'
@@ -79,7 +77,7 @@ const { messages, status, error, sendMessage, regenerate, stop } = useChat({
 
     toast.add({
       description: message,
-      icon: AlertIcon,
+      icon: 'i-bx24-outline-alert',
       color: 'air-primary-alert',
       duration: 0
     })
@@ -95,6 +93,9 @@ async function send(text: string, attached: File[] = []) {
   sending.value = true
   try {
     // Inlined as data URLs, an app with large files would upload them first and send their URLs
+    if (attached.length + Number(Boolean(text.trim())) > 8 || attached.some(file => file.size > 4_490_000)) {
+      throw new Error('До восьми частей сообщения, до 4,49 МБ на файл.')
+    }
     const parts = await toFileUIParts(attached)
     sendMessage(text.trim() ? { text, files: parts } : { files: parts })
   } finally {
@@ -113,7 +114,13 @@ async function handleSubmit(e: Event) {
   input.value = ''
   files.value = []
 
-  await send(text, submitted)
+  try {
+    await send(text, submitted)
+  } catch (cause) {
+    input.value = text
+    files.value = submitted
+    toast.add({ description: cause instanceof Error ? cause.message : 'Не удалось прочитать вложения', color: 'air-primary-alert' })
+  }
 }
 
 // Messages sent while a response streams wait here, `UChatPrompt` queues a submit while the chat is busy
@@ -132,7 +139,7 @@ async function sendNext() {
     queue.value.unshift(next)
     toast.add({
       description: 'Не удалось прочитать вложения',
-      icon: AlertIcon,
+      icon: 'i-bx24-outline-alert',
       color: 'air-primary-alert'
     })
   }
@@ -175,7 +182,7 @@ async function saveEdit(message: UIMessage, text: string) {
   } catch {
     toast.add({
       description: 'Не удалось изменить сообщение',
-      icon: AlertIcon,
+      icon: 'i-bx24-outline-alert',
       color: 'air-primary-alert'
     })
     return
@@ -195,7 +202,7 @@ async function regenerateMessage(message: UIMessage) {
   } catch {
     toast.add({
       description: 'Не удалось повторить ответ',
-      icon: AlertIcon,
+      icon: 'i-bx24-outline-alert',
       color: 'air-primary-alert'
     })
     return
@@ -232,7 +239,7 @@ async function vote(message: UIMessage, isUpvoted: boolean) {
     votes.value = snapshot
     toast.add({
       description: 'Не удалось сохранить оценку',
-      icon: AlertIcon,
+      icon: 'i-bx24-outline-alert',
       color: 'air-primary-alert'
     })
   }

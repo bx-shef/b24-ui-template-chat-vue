@@ -1,4 +1,3 @@
-import MessageIcon from '@bitrix24/b24icons-vue/outline/MessageIcon'
 import { isToday, isYesterday, subMonths, subDays } from 'date-fns'
 import { computed, ref } from 'vue'
 import { createSharedComposable } from '@vueuse/core'
@@ -9,7 +8,7 @@ interface Chat {
   id: string
   label: string
   to: string
-  icon: typeof MessageIcon
+  icon: string
   createdAt: string
 }
 
@@ -21,7 +20,7 @@ export const useChats = createSharedComposable(() => {
       id: chat.id,
       label: chat.title || 'Без названия',
       to: `/chat/${chat.id}`,
-      icon: MessageIcon,
+      icon: 'i-bx24-outline-message',
       createdAt: String(chat.createdAt)
     }) as Chat)).catch(error => {
       console.error(error)

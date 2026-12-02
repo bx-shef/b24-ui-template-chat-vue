@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import ChevronDownMIcon from '@bitrix24/b24icons-vue/outline/ChevronDownMIcon'
-import EditMIcon from '@bitrix24/b24icons-vue/outline/EditMIcon'
-import TrashcanIcon from '@bitrix24/b24icons-vue/outline/TrashcanIcon'
-
 import { computed } from 'vue'
 import type { DropdownMenuItem } from '@bxshefby/b24ui-nuxt'
 import { useChatActions } from '../../composables/useChatActions'
@@ -29,13 +25,13 @@ async function rename() {
 const items = computed<DropdownMenuItem[][]>(() => [[
   {
     label: 'Переименовать',
-    icon: EditMIcon,
+    icon: 'i-bx24-outline-edit-m',
     onSelect: rename
   }
 ], [
   {
     label: 'Удалить',
-    icon: TrashcanIcon,
+    icon: 'i-bx24-outline-trashcan',
     color: 'air-primary-alert' as const,
     onSelect: () => deleteChat(props.chatId)
   }
@@ -58,7 +54,7 @@ const items = computed<DropdownMenuItem[][]>(() => [[
   >
     <B24Button
       color="air-tertiary-no-accent"
-      :trailing-icon="ChevronDownMIcon"
+      trailing-icon="i-bx24-outline-chevron-down-m"
       :label="displayTitle"
       :class="['group min-w-0 max-w-3xs data-[state=open]:bg-elevated', { 'text-muted': !title }]"
       :b24ui="{

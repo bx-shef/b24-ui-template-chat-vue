@@ -1,4 +1,4 @@
-import { defineHandler } from 'nitro'
+import { defineHandler, HTTPError } from 'nitro'
 import { getValidatedRouterParams } from 'nitro/h3'
 import { useUserSession } from '../../../utils/session'
 import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
@@ -14,7 +14,9 @@ export default defineHandler(async (event) => {
 
   const db = useDrizzle()
 
-  return await db.delete(tables.chats)
+  const deleted = await db.delete(tables.chats)
     .where(and(eq(tables.chats.id, id as string), eq(tables.chats.userId, session.data.user?.id || session.id!)))
     .returning()
+  if (!deleted.length) throw new HTTPError({ statusCode: 404, message: 'Чат не найден.' })
+  return deleted
 })

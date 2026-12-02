@@ -1,5 +1,5 @@
 import type { UIMessage } from 'ai'
-import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, isStepCount, smoothStream, streamText, toUIMessageStream } from 'ai'
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateText, isStepCount, smoothStream, streamText, toUIMessageStream } from 'ai'
 import { z } from 'zod'
 import { useUserSession } from '../../../utils/session'
 import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
@@ -13,19 +13,19 @@ import { chatProvider } from '../../../utils/provider'
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
 
-  const provider = chatProvider(Boolean(session.data.operator))
-
   const { id } = await getValidatedRouterParams(event, z.object({
     id: z.string()
   }).parse)
 
-  const { messages, webSearch, reasoning } = await readValidatedBody(event, z.object({
+  const { model, messages, webSearch, reasoning } = await readValidatedBody(event, z.object({
 
-    messages: z.array(z.custom<UIMessage>()),
+    model: z.string().max(150).optional(),
+    messages: z.array(z.custom<UIMessage>()).min(1),
     webSearch: z.boolean().default(true),
     reasoning: z.boolean().default(true)
   }).parse)
 
+  const provider = chatProvider(Boolean(session.data.operator), model, reasoning)
   const db = useDrizzle()
 
   const chat = await db.query.chats.findFirst({
@@ -41,7 +41,16 @@ export default defineHandler(async (event) => {
   if (!chat.title) {
     const parts = chat.messages[0]?.parts as UIMessage['parts'] | null
     const text = parts?.find(part => part.type === 'text')
-    const title = text?.type === 'text' ? text.text.slice(0, 64) : 'Новый чат'
+    const prompt = text?.type === 'text' ? text.text : 'Вложение'
+    const { text: generatedTitle } = await generateText({
+      model: provider.model,
+      instructions: 'Сформулируй короткий заголовок этого чата. До 30 символов, без кавычек и разметки.',
+      prompt,
+      abortSignal: AbortSignal.timeout(8000),
+      maxRetries: 0,
+      maxOutputTokens: 64
+    }).catch(() => ({ text: '' }))
+    const title = (generatedTitle.trim() || prompt).slice(0, 64)
     await db.update(tables.chats).set({ title }).where(eq(tables.chats.id, id as string))
   }
 
@@ -60,7 +69,7 @@ export default defineHandler(async (event) => {
       target: tables.messages.id,
       set: { parts },
       // Only edit a message of this chat
-      setWhere: eq(tables.messages.chatId, id as string)
+      setWhere: and(eq(tables.messages.chatId, id as string), eq(tables.messages.role, 'user'))
     }).returning({ id: tables.messages.id })
 
     if (!saved) {
@@ -118,6 +127,7 @@ ${webSearchInstructions}**RESPONSE QUALITY:**
           weather: weatherTool,
           ...(webSearchTool && { web_search: webSearchTool })
         },
+        providerOptions: provider.providerOptions,
         stopWhen: isStepCount(5),
         experimental_transform: smoothStream()
       })

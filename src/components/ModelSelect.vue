@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { $fetch } from 'ofetch'
+import { useUserSession } from '../composables/useUserSession'
 import { useModels } from '../composables/useModels'
 import { useCsrf } from '../composables/useCsrf'
 
-const { config } = useModels()
+const { config, model } = useModels()
 const { csrf, headerName } = useCsrf()
+const { fetchSession } = useUserSession()
 const open = ref(false)
 const token = ref('')
 const message = ref('')
 async function authorize() {
   try {
     await $fetch('/api/operator', { method: 'POST', headers: { [headerName]: csrf() }, body: { token: token.value } })
+    await fetchSession()
     token.value = ''
     message.value = ''
     open.value = false
@@ -21,8 +24,16 @@ async function authorize() {
 }
 </script>
 <template>
-  <B24Modal v-model:open="open" title="Серверная модель">
-    <B24Button :label="config.model || 'Модель'" color="air-tertiary-no-accent" size="sm" use-dropdown />
+  <B24SelectMenu
+    v-model="model"
+    :items="config.models"
+    value-key="value"
+    size="sm"
+    aria-label="Выбрать модель"
+    color="air-tertiary-no-accent"
+  />
+  <B24Modal v-model:open="open" title="Доступ к модели">
+    <B24Button icon="i-bx24-outline-key" aria-label="Доступ к модели" color="air-tertiary-no-accent" size="sm" />
     <template #body>
       <form v-if="config.configured" class="grid gap-3" @submit.prevent="authorize">
         <label for="access-code">Код доступа к модели</label>

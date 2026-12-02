@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import AlertIcon from '@bitrix24/b24icons-vue/outline/AlertIcon'
-import CheckMIcon from '@bitrix24/b24icons-vue/outline/CheckMIcon'
-import CrossMIcon from '@bitrix24/b24icons-vue/outline/CrossMIcon'
-import InfoCircleIcon from '@bitrix24/b24icons-vue/outline/InfoCircleIcon'
-import MicrophoneOnIcon from '@bitrix24/b24icons-vue/outline/MicrophoneOnIcon'
-
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { useModels } from '../../composables/useModels'
 import { useDictation } from '../../composables/useDictation'
 import { useUserSession } from '../../composables/useUserSession'
 
@@ -23,7 +18,8 @@ const state = defineModel<'idle' | 'recording' | 'transcribing'>('state', { defa
 const preview = defineModel<string>('preview', { default: '' })
 
 const toast = useToast()
-const { loggedIn } = useUserSession()
+const { config } = useModels()
+const { loggedIn, session } = useUserSession()
 const { supported, recording, finalizing, level, transcript, error, start, stop, cancel } = useDictation()
 
 // Rolling input levels rendered as a small waveform while recording
@@ -55,7 +51,9 @@ watch(error, (value) => {
 
 const tooltip = computed(() => {
   if (!supported.value) return 'Этот браузер не поддерживает диктовку'
+  if (!config.value.dictation) return 'Диктовка требует настройки GitHub и AI Gateway на сервере'
   if (!loggedIn.value) return 'Для диктовки войдите через GitHub'
+  if (!session.value?.operator) return 'Введите код доступа к модели для диктовки'
   return 'Диктовка'
 })
 
@@ -63,14 +61,14 @@ function fail(cause: Error) {
   toast.add({
     title: 'Ошибка диктовки',
     description: cause.message,
-    icon: AlertIcon,
+    icon: 'i-bx24-outline-alert',
     color: 'air-primary-alert'
   })
 }
 
 async function record() {
-  if (!supported.value || !loggedIn.value) {
-    toast.add({ description: tooltip.value, icon: InfoCircleIcon, color: 'air-tertiary-no-accent' })
+  if (!supported.value || !config.value.dictation || !loggedIn.value || !session.value?.operator) {
+    toast.add({ description: tooltip.value, icon: 'i-bx24-outline-info-circle', color: 'air-tertiary-no-accent' })
     return
   }
 
@@ -118,14 +116,14 @@ onBeforeUnmount(() => {
 
       <B24Button
         v-if="recording"
-        :icon="CrossMIcon"
+        icon="i-bx24-outline-cross-m"
         color="air-tertiary-no-accent"
         size="sm"
         aria-label="Отменить диктовку"
         @click="cancel()"
       />
       <B24Button
-        :icon="CheckMIcon"
+        icon="i-bx24-outline-check-m"
         color="air-tertiary-no-accent"
         size="sm"
         :loading="finalizing"
@@ -140,7 +138,7 @@ onBeforeUnmount(() => {
       :content="{ side: 'top' }"
     >
       <B24Button
-        :icon="MicrophoneOnIcon"
+        icon="i-bx24-outline-microphone-on"
         color="air-tertiary-no-accent"
         size="sm"
         :disabled="disabled"
