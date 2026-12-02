@@ -1,30 +1,45 @@
-import { installTemplateRuntime } from './utils/templateRuntime'
-import './main.css'
-import { createApp } from 'vue'
-import { createRouter, createWebHistory } from 'vue-router'
-import b24ui from '@bxshefby/b24ui-nuxt/vue-plugin'
-import App from './App.vue'
-import ChatPage from './ChatPage.vue'
+import './assets/css/main.css'
 
+import { createApp } from 'vue'
+import type { RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
+import { routes, handleHotUpdate } from 'vue-router/auto-routes'
+import DefaultLayout from './layouts/default.vue'
+import { createHead } from '@unhead/vue/client'
+import ui from '@bxshefby/b24ui-nuxt/vue-plugin'
+
+import App from './App.vue'
+
+const app = createApp(App)
+
+const head = createHead()
 const router = createRouter({
-  history: createWebHistory(),
-  routes: [
-    { path: '/', component: ChatPage },
-    { path: '/chat/:id', component: ChatPage }
-  ]
+  routes: [{ path: '/', component: DefaultLayout, children: routes as RouteRecordRaw[] }],
+  history: createWebHistory()
 })
 
-router.afterEach((to, _from, failure) => {
-  if (failure) return
-  let robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
-  if (!robots) {
-    robots = document.createElement('meta')
-    robots.name = 'robots'
-    document.head.append(robots)
-  }
+app.use(head)
+app.use(router)
+app.use(ui)
+
+router.afterEach(to => {
+  const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]') || document.head.appendChild(document.createElement('meta'))
+  robots.name = 'robots'
   robots.content = to.path.startsWith('/chat/') ? 'noindex, nofollow' : 'index, follow'
 })
 
-createApp(App).use(router).use(b24ui).mount('#app')
+app.mount('#app')
+if (window.opener && localStorage.getItem('temp-auth-popup')) {
+  localStorage.removeItem('temp-auth-popup')
+  window.close()
+}
 
-void router.isReady().then(() => installTemplateRuntime(router))
+// This will update routes at runtime without reloading the page
+if (import.meta.hot) {
+  handleHotUpdate(router)
+}
+
+void router.isReady().then(async () => {
+  const { installTemplateRuntime } = await import('./utils/templateRuntime')
+  installTemplateRuntime(router)
+})
