@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import HamburgerIcon from '@bitrix24/b24icons-vue/outline/HamburgerMenuIcon'
+import SearchIcon from '@bitrix24/b24icons-vue/outline/SearchIcon'
+import MoreIcon from '@bitrix24/b24icons-vue/outline/MoreMIcon'
 import TemplateTools from './components/TemplateTools.vue'
 import { dialogs, storageError } from './dialogs'
+import { educationReply, getProviderPath } from './assistant'
 const route = useRoute()
 const router = useRouter()
 const chatId = computed(() => String(route.params.id ?? ''))
@@ -30,6 +34,23 @@ const menuOpen = ref(false)
 const collapsed = ref(false)
 const failNext = ref(false)
 const search = ref('')
+const paletteOpen = ref(false)
+const searchGroups = computed(() => [
+  {
+    id: 'history',
+    label: 'Переписка в этом браузере',
+    items: dialogs.value.map((item) => ({
+      id: item.id,
+      label: item.title,
+      description: item.messages
+        .filter((row) => row.role === 'user')
+        .map((row) => row.parts[0]?.text)
+        .join(' · ')
+        .slice(0, 280),
+      to: '/chat/' + item.id
+    }))
+  }
+])
 const action = ref<'rename' | 'delete' | null>(null)
 const newTitle = ref('')
 const visibleDialogs = computed(() =>
@@ -42,13 +63,85 @@ function track(name: string) {
 }
 const lessonTimes = ['Среда · 17:00', 'Суббота · 11:00']
 const slotChoice = ref('')
-const canSchedule = computed(() =>
-  messages.value.some(
-    (message) =>
-      message.role === 'assistant' &&
-      scenarios.some((scenario) => scenario.reply === message.parts[0]?.text)
-  )
-)
+const canSchedule = computed(() => {
+  const latest = messages.value.filter((message) => message.role === 'assistant').at(-1)
+  return latest?.schedule ?? scenarios.some((scenario) => scenario.reply === latest?.parts[0]?.text)
+})
+const providerPath = getProviderPath(import.meta.env.VITE_CHAT_ENDPOINT)
+const mode = ref<'local' | 'device' | 'provider'>('local')
+const modelChoices = [
+  { label: 'Локальная памятка', value: 'local' },
+  { label: 'Qwen на устройстве', value: 'device' },
+  ...(providerPath ? [{ label: 'Подключённый ИИ', value: 'provider' }] : [])
+]
+let device: typeof import('./deviceChat') | undefined
+const progress = ref('')
+const partial = ref('')
+const errorMessage = ref('')
+watch(mode, (value) => {
+  if (value !== 'device') device?.releaseDeviceModel()
+})
+const editing = ref('')
+const editingText = ref('')
+const files = ref<File[]>([])
+const notice = ref('')
+let controller: AbortController | undefined
+async function messageText(question: string) {
+  const file = files.value[0]
+  if (!file) return question.trim()
+  if (!/\.(txt|md)$/i.test(file.name) || file.size > 12 * 1024) {
+    notice.value = 'Выберите текстовый файл .txt или .md размером до 12 КБ.'
+    return ''
+  }
+  try {
+    const text = (await file.text()).trim()
+    if (text) return [question.trim(), file.name + '\n' + text].filter(Boolean).join('\n\n')
+    notice.value = 'Текстовый файл пуст.'
+  } catch {
+    notice.value = 'Не удалось прочитать файл.'
+  }
+  return ''
+}
+async function copyReply(id: string) {
+  const text = messages.value.find((row) => row.id === id)?.parts[0]?.text
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    notice.value = 'Ответ скопирован.'
+    track('response_copied')
+  } catch {
+    notice.value = 'Выделите текст ответа и скопируйте его вручную.'
+  }
+}
+function vote(id: string, choice: 'up' | 'down') {
+  const row = messages.value.find((item) => item.id === id)
+  if (row) row.vote = row.vote === choice ? undefined : choice
+}
+function startEdit(id: string) {
+  const row = messages.value.find((item) => item.id === id)
+  if (!row || row.role !== 'user') return
+  editingText.value = row.parts[0]?.text ?? ''
+  editing.value = id
+}
+function revise(id: string, replacement?: string) {
+  const target = dialog.value
+  if (!target || status.value === 'submitted') return
+  const index = target.messages.findIndex((item) => item.id === id)
+  if (index < 0) return
+  if (replacement !== undefined) {
+    if (!replacement.trim() || target.messages[index]?.role !== 'user') return
+    target.messages[index]!.parts = [{ type: 'text', text: replacement.trim() }]
+    target.messages.splice(index + 1)
+    if (index === 0) target.title = replacement.trim().slice(0, 48)
+  } else {
+    if (target.messages[index]?.role !== 'assistant') return
+    target.messages.splice(index)
+  }
+  editing.value = ''
+  slotChoice.value = ''
+  delete target.lessonSlot
+  void respond()
+}
 function confirmSlot() {
   if (!dialog.value || !lessonTimes.includes(slotChoice.value)) return
   dialog.value.lessonSlot = slotChoice.value
@@ -59,9 +152,14 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 function cancel() {
   clearTimeout(timer)
+  controller?.abort()
+  controller = undefined
   status.value = 'ready'
 }
 watch(chatId, () => {
+  editing.value = ''
+  notice.value = ''
+  files.value = []
   slotChoice.value = ''
   cancel()
   input.value = ''
@@ -75,40 +173,81 @@ watch(
   },
   { flush: 'post' }
 )
-onBeforeUnmount(cancel)
+onBeforeUnmount(() => {
+  cancel()
+  device?.releaseDeviceModel()
+})
 
-function respond() {
+async function respond() {
   const target = dialog.value
   if (!target || status.value === 'submitted') return
-  const question =
-    target.messages
-      .filter((item) => item.role === 'user')
-      .at(-1)
-      ?.parts[0]?.text.toLowerCase() ?? ''
-  const answer =
-    scenarios.find((item) => question.includes(item.title.toLowerCase()))?.reply ??
-    'Выберите сценарий: пробный урок, перенос занятия, подбор группы.'
+  const job = new AbortController()
+  controller = job
+  status.value = 'submitted'
+  notice.value = ''
+  progress.value = ''
+  partial.value = ''
+  errorMessage.value = ''
   const fail = failNext.value
   failNext.value = false
-  status.value = 'submitted'
-  timer = setTimeout(() => {
-    if (fail) {
-      status.value = 'error'
-      return
+  try {
+    let result
+    if (mode.value === 'device') {
+      device ??= await import('./deviceChat')
+      const text = await device.deviceReply(target.messages, job.signal, (value) => { progress.value = value }, (value) => { partial.value = value })
+      result = { text, schedule: false }
+    } else if (mode.value === 'provider' && providerPath) {
+      const response = await fetch(providerPath, {
+        method: 'POST',
+        credentials: 'same-origin',
+        redirect: 'error',
+        signal: AbortSignal.any([job.signal, AbortSignal.timeout(30000)]),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: target.messages.map((row) => ({
+            role: row.role,
+            content: row.parts.map((part) => part.text).join('\n')
+          }))
+        })
+      })
+      if (!response.ok) throw new Error('Provider unavailable')
+      const payload = await response.json()
+      if (typeof payload.reply !== 'string' || !payload.reply.trim()) throw new Error('Empty reply')
+      result = { text: payload.reply, schedule: false }
+    } else {
+      await new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 650)
+        job.signal.addEventListener('abort', () => resolve(), { once: true })
+      })
+      result = educationReply(
+        target.messages.filter((row) => row.role === 'user').map((row) => row.parts[0]?.text ?? '')
+      )
     }
+    if (job.signal.aborted) return
+    if (fail) throw new Error('Simulated failure')
     target.messages.push({
       id: crypto.randomUUID(),
       role: 'assistant',
-      parts: [{ type: 'text', text: answer }]
+      parts: [{ type: 'text', text: result.text }],
+      schedule: result.schedule
     })
     status.value = 'ready'
-  }, 650)
+  } catch (error) {
+    if (!job.signal.aborted) {
+      errorMessage.value = mode.value === 'device' && error instanceof Error ? error.message : ''
+      status.value = 'error'
+    }
+  } finally {
+    if (controller === job) controller = undefined
+  }
 }
 async function send(question = input.value, preset = false) {
-  const text = question.trim()
-  if (!text || navigating.value || status.value === 'submitted') return
+  if (navigating.value || status.value === 'submitted') return
   navigating.value = true
+  const sourceId = chatId.value
   try {
+    const text = await messageText(question)
+    if (!text || chatId.value !== sourceId) return
     if (!chatId.value) {
       const id = crypto.randomUUID()
       dialogs.value.unshift({ id, title: text.slice(0, 48), messages: [] })
@@ -122,12 +261,16 @@ async function send(question = input.value, preset = false) {
     })
     if (preset) track('prompt_preset_selected')
     input.value = ''
-    respond()
+    files.value = []
+    void respond()
   } finally {
     navigating.value = false
   }
 }
 function clear() {
+  editing.value = ''
+  files.value = []
+  notice.value = ''
   slotChoice.value = ''
   if (dialog.value) delete dialog.value.lessonSlot
   cancel()
@@ -200,12 +343,19 @@ function rename() {
         <template #toggle
           ><B24Button
             class="lg:hidden"
-            label="История диалогов"
+            aria-label="История диалогов"
+            :icon="HamburgerIcon"
             :aria-expanded="menuOpen"
             @click="menuOpen = !menuOpen"
         /></template>
         <template #right
           ><B24Button
+            size="sm"
+            color="air-tertiary-no-accent"
+            aria-label="Найти в переписке"
+            title="Найти в переписке"
+            :icon="SearchIcon"
+            @click="paletteOpen = true" /><B24Button
             v-if="chatId"
             to="/"
             class="lg:hidden"
@@ -219,9 +369,8 @@ function rename() {
             ]"
           >
             <B24Button
-              label="Действия"
+              :icon="MoreIcon"
               aria-label="Действия с диалогом"
-              use-dropdown
             /> </B24DropdownMenu
         ></template>
       </B24DashboardNavbar>
@@ -239,16 +388,65 @@ function rename() {
             {{ messages.length ? dialog?.title : 'Диалоги учебного центра' }}
           </h1>
           <p v-if="!messages.length" class="max-w-xl text-pretty">
-            Выберите тему, чтобы согласовать занятие и закрепить учебный слот.
+            Какой вопрос поступил в учебный центр? Опишите обращение своими словами или начните с
+            примера.
           </p>
           <div v-if="messages.length" ref="history" class="flex-1 min-h-0 overflow-y-auto">
             <B24ChatMessages :messages="messages" :status="status"
               ><template #actions="{ message }">
-                <B24Button
-                  v-if="message.role === 'user'"
-                  label="Вставить в поле ввода"
-                  @click="input = messages.find((item) => item.id === message.id)?.parts[0]?.text ?? ''"
-                /> </template
+                <template v-if="message.role === 'user'">
+                  <div v-if="editing === message.id" class="grid gap-2 w-full">
+                    <B24Textarea v-model="editingText" aria-label="Исправленный вопрос" />
+                    <p class="text-sm">После сохранения ответы ниже будут построены заново.</p>
+                    <div class="flex gap-2">
+                      <B24Button
+                        label="Сохранить вопрос"
+                        size="xs"
+                        :disabled="!editingText.trim()"
+                        @click="revise(message.id, editingText)"
+                      />
+                      <B24Button label="Отмена" size="xs" color="air-secondary" @click="editing = ''" />
+                    </div>
+                  </div>
+                  <B24Button
+                    v-else
+                    label="Изменить вопрос"
+                    size="xs"
+                    color="air-tertiary-no-accent"
+                    :disabled="status === 'submitted'"
+                    @click="startEdit(message.id)"
+                  />
+                </template>
+                <div v-else class="flex flex-wrap gap-1">
+                  <B24Button
+                    label="Копировать"
+                    size="xs"
+                    color="air-tertiary-no-accent"
+                    @click="copyReply(message.id)"
+                  />
+                  <B24Button
+                    label="Полезно"
+                    size="xs"
+                    :aria-pressed="messages.find((row) => row.id === message.id)?.vote === 'up'"
+                    color="air-tertiary-no-accent"
+                    @click="vote(message.id, 'up')"
+                  />
+                  <B24Button
+                    label="Не помогло"
+                    size="xs"
+                    :aria-pressed="messages.find((row) => row.id === message.id)?.vote === 'down'"
+                    color="air-tertiary-no-accent"
+                    @click="vote(message.id, 'down')"
+                  />
+                  <B24Button
+                    v-if="messages.at(-1)?.id === message.id"
+                    label="Повторить ответ"
+                    size="xs"
+                    color="air-tertiary-no-accent"
+                    :disabled="status === 'submitted'"
+                    @click="revise(message.id)"
+                  />
+                </div> </template
             ></B24ChatMessages>
             <B24PageCard
               v-if="dialog && (dialog.lessonSlot || canSchedule)"
@@ -267,13 +465,46 @@ function rename() {
               </template>
             </B24PageCard>
           </div>
-          <p v-if="status === 'submitted'" role="status">Подготовка ответа…</p>
-          <p v-if="status === 'error'" role="alert">Не удалось получить ответ.</p>
-          <B24ChatPrompt v-model="input" :status="status" placeholder="Сообщение" @submit="send()">
+          <p v-if="status === 'submitted'" role="status">{{ progress || 'Подготовка ответа…' }}</p>
+          <p v-if="status === 'submitted' && partial" class="whitespace-pre-wrap">{{ partial }}</p>
+          <B24Button
+            v-if="status === 'ready' && messages.at(-1)?.role === 'user'"
+            size="sm"
+            label="Продолжить ответ"
+            @click="respond"
+          />
+          <p v-if="status === 'error'" role="alert">Не удалось получить ответ. {{ errorMessage }}</p>
+          <p v-if="notice" role="status">{{ notice }}</p>
+          <B24ChatPrompt
+            v-model="input"
+            v-model:files="files"
+            accept=".txt,.md"
+            :multiple="false"
+            :status="status"
+            placeholder="Сообщение"
+            @submit="send()"
+          >
+            <template #footer="{ open: openFile }">
+              <div class="flex flex-wrap items-center gap-2">
+                <B24Button
+                  size="xs"
+                  color="air-tertiary-no-accent"
+                  label="Текстовый файл"
+                  @click="openFile"
+                />
+                <B24Select
+                  v-model="mode"
+                  :items="modelChoices"
+                  aria-label="Режим ответа"
+                  :disabled="status === 'submitted'"
+                />
+                <span v-if="mode === 'device'" class="text-xs">При первой отправке браузер загрузит модель Qwen (429 МБ). Ответ формируется на устройстве.</span>
+              </div>
+            </template>
             <B24ChatPromptSubmit
               :status="status"
               color="air-primary"
-              :disabled="navigating || (status === 'ready' && !input.trim())"
+              :disabled="navigating || (status === 'ready' && !input.trim() && !files.length)"
               :aria-label="
                 status === 'submitted'
                   ? 'Отменить ответ'
@@ -299,6 +530,13 @@ function rename() {
         </template>
       </B24Container>
     </B24DashboardPanel>
+    <B24DashboardSearch
+      v-model:open="paletteOpen"
+      :groups="searchGroups"
+      :color-mode="false"
+      title="Поиск в переписке"
+      placeholder="Название или вопрос ученика"
+    />
     <B24Modal
       :open="!!action"
       :title="action === 'rename' ? 'Переименовать диалог' : 'Удалить диалог?'"

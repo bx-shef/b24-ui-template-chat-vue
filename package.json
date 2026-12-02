@@ -14,17 +14,18 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "vue-router": "5.5.1",
     "@bxshefby/b24ui-nuxt": "2.16.1",
+    "@wllama/wllama": "4.0.0",
+    "tailwindcss": "4.3.5",
     "vue": "3.5.46",
-    "tailwindcss": "4.3.5"
+    "vue-router": "5.5.1"
   },
   "devDependencies": {
-    "vite": "8.3.8",
-    "@vitejs/plugin-vue": "6.0.11",
-    "typescript": "6.0.3",
-    "vue-tsc": "3.3.11",
     "@nuxt/eslint-config": "1.17.0",
-    "eslint": "10.15.0"
+    "@vitejs/plugin-vue": "6.0.11",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vue-tsc": "3.3.11"
   }
 }
