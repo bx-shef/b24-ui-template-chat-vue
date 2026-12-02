@@ -1,4 +1,19 @@
-# Чат с ИИ на Vue и Bitrix24 UI
+# Chat Vue · Битрикс24 UI
+
+[![Chat Vue — готовый шаблон приложения](screenshots/readme-cover.webp)](https://chat-vue.templates.bx-shef.by/)
+
+![Vue + Vite](https://img.shields.io/badge/Vue%20%2B%20Vite-TypeScript-4B3CD0) ![Node.js](https://img.shields.io/badge/Node.js-24-4B3CD0) [![MIT](https://img.shields.io/badge/license-MIT-4B3CD0)](LICENSE)
+
+[Открыть демо](https://chat-vue.templates.bx-shef.by/) · [Мобильный экран](screenshots/mobile.png) · [Архитектура, MCP, Skills и промпт для адаптации](AGENTS.md) · [Исходный шаблон](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
+
+```sh
+git clone https://github.com/bx-shef/b24-ui-template-chat-vue.git
+cd b24-ui-template-chat-vue
+npm ci
+npm run dev
+```
+
+[Переменные сервера](.env.example). Передайте секреты через окружение процесса или Docker при запуске. 
 
 Рабочий порт Chat Vue из Nuxt UI с файловыми маршрутами Vite, сервером Nitro и историей в SQLite. Введите свой вопрос, дождитесь потокового ответа и продолжите диалог. В меню сообщения можно исправить вопрос, оценить или повторить ответ. Владелец может переименовать чат и открыть его для чтения по ссылке. [Открыть чат](https://chat-vue.templates.bx-shef.by/) · [Исходная ревизия Nuxt UI](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
 
