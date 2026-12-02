@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // Users only send text, reasoning and tool parts come from the model
 export const userMessageSchema = z.object({
-  id: z.string().optional(),
+  id: z.string().min(1).max(128),
   role: z.literal('user'),
   parts: z.array(z.union([
     z.object({ type: z.literal('text'), text: z.string().max(32000) }),

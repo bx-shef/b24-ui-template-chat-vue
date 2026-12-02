@@ -6,18 +6,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 
-export async function createServerFixture(t, provider = 'deepseek') {
+export async function createServerFixture(t, provider = 'deepseek', { dataDir, token = 'test-access' } = {}) {
   const reservation = createServer().listen(0, '127.0.0.1')
   await once(reservation, 'listening')
   const port = reservation.address().port
   await new Promise(resolve => reservation.close(resolve))
-  const data = await mkdtemp(join(tmpdir(), 'b24-vue-chat-'))
+  const data = dataDir || await mkdtemp(join(tmpdir(), 'b24-vue-chat-'))
   const url = 'http://127.0.0.1:' + port
   const child = spawn(process.execPath, ['--import', './tests/fixtures/services.mjs', '.output/server/index.mjs'], {
     env: {
       PATH: process.env.PATH, HOST: '127.0.0.1', PORT: String(port), CHAT_DATA_DIR: data,
       CHAT_PROVIDER: provider, CHAT_BASE_URL: 'https://provider.test/v1', CHAT_MODEL: 'first-model', CHAT_MODELS: 'second-model',
-      CHAT_API_KEY: 'test-provider-key', CHAT_OPERATOR_TOKEN: 'test-access', AI_GATEWAY_API_KEY: 'test-gateway-key',
+      CHAT_API_KEY: 'test-provider-key', CHAT_OPERATOR_TOKEN: token, AI_GATEWAY_API_KEY: 'test-gateway-key',
       GITHUB_OAUTH_CLIENT_ID: 'test-client', GITHUB_OAUTH_CLIENT_SECRET: 'test-client-secret', GITHUB_OAUTH_REDIRECT_URI: url + '/auth/github'
     },
     stdio: ['ignore', 'ignore', 'pipe']
@@ -30,7 +30,7 @@ export async function createServerFixture(t, provider = 'deepseek') {
       child.kill()
       await stopped
     }
-    await rm(data, { recursive: true, force: true })
+    if (!dataDir) await rm(data, { recursive: true, force: true })
   })
   for (let attempt = 0; attempt < 100; attempt++) {
     if (child.exitCode !== null) throw new Error(errors)

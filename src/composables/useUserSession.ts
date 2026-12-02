@@ -1,11 +1,11 @@
 import { createSharedComposable } from '@vueuse/core'
 import { ref, computed } from 'vue'
-import type { UserSession } from '../../server/utils/session'
+import type { PublicSession } from '../../server/utils/session'
 import { $fetch } from 'ofetch'
 import { useCsrf } from './useCsrf'
 
 export const useUserSession = createSharedComposable(() => {
-  const session = ref<UserSession | null>(null)
+  const session = ref<PublicSession | null>(null)
   const { csrf, headerName } = useCsrf()
 
   const clearSession = async () => {
@@ -17,7 +17,7 @@ export const useUserSession = createSharedComposable(() => {
   }
 
   const fetchSession = async () => {
-    session.value = await $fetch<UserSession>('/api/session').catch(() => null)
+    session.value = await $fetch<PublicSession>('/api/session').catch(() => null)
   }
 
   const popupListener = (e: StorageEvent) => {

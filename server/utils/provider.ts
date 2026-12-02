@@ -40,14 +40,17 @@ export function verifyOperatorToken(provided: string) {
   return timingSafeEqual(hash(token), hash(provided))
 }
 
-export function chatProvider(authorized: boolean, requested: string | undefined, reasoning: boolean): {
+export function assertProviderAccess(authorized: boolean) {
+  if (!providerConfig().configured) throw new HTTPError({ statusCode: 503, message: 'Администратор ещё не подключил модель на сервере.' })
+  if (!authorized) throw new HTTPError({ statusCode: 403, message: 'Введите код доступа к модели.' })
+}
+
+export function chatProvider(requested: string | undefined, reasoning: boolean): {
   model: LanguageModel
   webSearch?: ToolSet[string]
   providerOptions?: Parameters<typeof streamText>[0]['providerOptions']
 } {
   const config = providerConfig()
-  if (!config.configured) throw new HTTPError({ statusCode: 503, message: 'Администратор ещё не подключил модель на сервере.' })
-  if (!authorized) throw new HTTPError({ statusCode: 403, message: 'Введите код доступа к модели.' })
   const id = requested ?? config.model
   if (!config.models.some(m => m.value === id)) throw new HTTPError({ statusCode: 400, message: 'Модель отсутствует в списке сервера.' })
 

@@ -1,6 +1,6 @@
 import { defineHandler } from 'nitro'
 import { isMethod } from 'nitro/h3'
-import { useUserSession } from '../../utils/session'
+import { hasOperatorGrant, useUserSession } from '../../utils/session'
 
 export default defineHandler(async (event) => {
   if (isMethod(event, 'DELETE')) {
@@ -11,5 +11,5 @@ export default defineHandler(async (event) => {
 
   const session = await useUserSession(event)
 
-  return session.data
+  return { operator: hasOperatorGrant(session), user: session.data.user }
 })

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createServerFixture } from './fixtures/server.mjs'
 
-function browser(url) {
-  const cookies = new Map()
+function browser(url, cookies = new Map()) {
   return async (path, method = 'GET', body) => {
     const headers = { cookie: [...cookies].map(([key, value]) => key + '=' + value).join('; ') }
     if (method !== 'GET') {
@@ -33,8 +35,7 @@ test('Nitro сохраняет файлы и права, вызывает выб
 
   const chat = await (await owner('/api/chats', 'POST', { input: 'Мой вопрос' })).json()
   const path = '/api/chats/' + chat.id
-  const initial = await (await owner(path)).json()
-  const ask = body => owner(path, 'POST', { model: 'second-model', messages: initial.messages, ...body })
+  const ask = body => owner(path, 'POST', { model: 'second-model', trigger: 'regenerate-message', ...body })
   assert.equal((await ask()).status, 403)
   assert.equal((await owner('/api/operator', 'POST', { token: 'test-access' })).status, 200)
   assert.equal((await ask({ model: 'not-in-allowlist' })).status, 400)
@@ -48,7 +49,7 @@ test('Nitro сохраняет файлы и права, вызывает выб
   const file = { type: 'file', filename: 'план.gif', mediaType: 'image/gif', url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }
   const pdf = { type: 'file', filename: 'договор.pdf', mediaType: 'application/pdf', url: 'data:application/pdf;base64,JVBERi0xLjQK' }
   const message = { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Посмотри план' }, file, pdf] }
-  const reply = await ask({ messages: [...after.messages, message] })
+  const reply = await ask({ trigger: 'submit-message', message })
   assert.equal(reply.status, 200)
   assert.match(await reply.text(), /image_url/)
   const stored = await (await owner(path)).json()
@@ -84,11 +85,43 @@ test('В режиме OpenAI сервер вызывает Responses API и ра
   await owner('/api/operator', 'POST', { token: 'test-access' })
   const chat = await (await owner('/api/chats', 'POST', { input: 'Найди источник' })).json()
   const path = '/api/chats/' + chat.id
-  const { messages } = await (await owner(path)).json()
-  const response = await owner(path, 'POST', { messages, model: 'first-model', webSearch: true })
+  const response = await owner(path, 'POST', { trigger: 'regenerate-message', model: 'first-model', webSearch: true })
   assert.equal(response.status, 200)
   const chunks = (await response.text()).split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)))
   assert.equal(chunks.filter(chunk => chunk.type === 'text-delta').map(chunk => chunk.delta).join(''), 'Ответ Responses')
   const saved = await (await owner(path)).json()
   assert.equal(saved.title, 'Ответ Responses')
+})
+
+test('Ротация кода отзывает генерацию и диктовку в уже открытой сессии', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'chat-rotation-'))
+  try {
+    const cookies = new Map()
+    const owner = browser(await createServerFixture(t, 'deepseek', { dataDir }), cookies)
+    await owner('/api/provider')
+    await owner('/api/operator', 'POST', { token: 'test-access' })
+    const login = await owner('/auth/github')
+    const state = new URL(login.headers.get('location')).searchParams.get('state')
+    await owner('/auth/github?code=test-callback&state=' + state)
+    const session = await (await owner('/api/session')).json()
+    assert.deepEqual(Object.keys(session).sort(), ['operator', 'user'])
+    assert.equal(session.operator, true)
+    const chat = await (await owner('/api/chats', 'POST', { input: 'Проверка сессии' })).json()
+    const path = '/api/chats/' + chat.id
+    const url = await createServerFixture(t, 'deepseek', { dataDir, token: 'updated-code' })
+    const resumed = browser(url, cookies)
+    assert.deepEqual(await (await resumed('/api/session')).json(), { ...session, operator: false })
+    const history = { messages: [] }
+    assert.equal((await resumed(path, 'POST', history)).status, 403)
+    assert.equal((await resumed('/api/transcription/token', 'POST', {})).status, 403)
+    const other = browser(url)
+    await other('/api/provider')
+    assert.equal((await other(path, 'POST', history)).status, 404)
+    assert.equal((await resumed('/api/operator', 'POST', { token: 'updated-code' })).status, 200)
+    assert.equal((await resumed(path, 'POST', history)).status, 400)
+    assert.equal((await resumed(path, 'POST', { text: 'я'.repeat(3_150_000) })).status, 413)
+    assert.equal((await resumed('/api/transcription/token', 'POST', {})).status, 200)
+  } finally {
+    await rm(dataDir, { recursive: true, force: true })
+  }
 })

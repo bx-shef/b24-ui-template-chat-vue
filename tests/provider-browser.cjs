@@ -43,6 +43,10 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
   })
 
   const page = await context.newPage()
+  const requests = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && /^\/api\/chats\/[^/]+$/.test(new URL(request.url()).pathname)) requests.push(request.postDataJSON())
+  })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(url)
@@ -79,5 +83,16 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
   await page.reload()
   await page.getByText(file.name, { exact: true }).waitFor()
   assert.equal((await page.getByLabel('Выбрать модель').innerText()).trim(), 'second-model')
+  await page.getByRole('button', { name: 'Изменить сообщение' }).first().click()
+  await page.locator('textarea').first().fill('Другой вопрос')
+  await page.getByRole('button', { name: 'Сохранить' }).click()
+  await page.getByText('second-model Другой вопрос', { exact: true }).waitFor()
+  const retry = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(new URL(page.url()).pathname.replace('/chat/', '/api/chats/')))
+  await page.getByRole('button', { name: 'Повторить ответ' }).last().click()
+  assert.equal((await retry).status(), 200)
+  assert.ok(requests.some(body => body.trigger === 'submit-message' && body.message.role === 'user'))
+  assert.equal(requests.at(-1).trigger, 'regenerate-message')
+  assert.equal('message' in requests.at(-1), false)
+  assert.ok(requests.every(body => !('messages' in body)))
   assert.deepEqual(errors, [])
 })

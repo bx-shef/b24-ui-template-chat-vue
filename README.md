@@ -6,22 +6,15 @@
 
 [Открыть демо](https://chat-vue.templates.bx-shef.by/) · [Мобильный экран](screenshots/mobile.png) · [Архитектура, MCP, Skills и промпт для адаптации](AGENTS.md) · [Исходный шаблон](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
 
-```sh
-git clone https://github.com/bx-shef/b24-ui-template-chat-vue.git
-cd b24-ui-template-chat-vue
-npm ci
-npm run dev
-```
-
-[Переменные сервера](.env.example). Передайте секреты через окружение процесса или Docker при запуске. 
-
 Рабочий порт Chat Vue из Nuxt UI с файловыми маршрутами Vite, сервером Nitro и историей в SQLite. Введите свой вопрос, дождитесь потокового ответа и продолжите диалог. В меню сообщения можно исправить вопрос, оценить или повторить ответ. Владелец может переименовать чат и открыть его для чтения по ссылке. [Открыть чат](https://chat-vue.templates.bx-shef.by/) · [Исходная ревизия Nuxt UI](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
 
 ## Запуск
 
-Требуется Node.js 24. Для OpenAI или DeepSeek задайте ключ провайдера и отдельный код доступа для пользователей. Код вводят в интерфейсе, нажав кнопку с именем модели под полем сообщения. Ключ провайдера передаётся только серверному процессу.
+Требуется Node.js 24. Для OpenAI или DeepSeek задайте ключ провайдера и отдельный код доступа для пользователей. Код вводят в интерфейсе, нажав кнопку «Доступ к модели» под полем сообщения. Ключ провайдера передаётся только серверному процессу.
 
 ```sh
+git clone https://github.com/bx-shef/b24-ui-template-chat-vue.git
+cd b24-ui-template-chat-vue
 npm ci
 cp .env.example .env
 npm run dev
@@ -40,15 +33,23 @@ node --env-file=.env .output/server/index.mjs
 | --- | --- |
 | `CHAT_PROVIDER` | `openai` использует Responses API, `deepseek` и `compatible` используют Chat Completions |
 | `CHAT_MODEL` | Имя модели у провайдера, например `deepseek-chat` |
+| `CHAT_MODELS` | Дополнительные имена моделей этого провайдера через запятую |
 | `CHAT_API_KEY` | Секрет провайдера |
-| `CHAT_OPERATOR_TOKEN` | Отдельный код доступа к генерации |
+| `CHAT_OPERATOR_TOKEN` | Код доступа к генерации и диктовке. После его смены операторы вводят новый код |
 | `CHAT_BASE_URL` | Корневой API-адрес совместимого сервера при необходимости |
 | `CHAT_DATA_DIR` | Постоянный каталог данных, в Docker — `/app/data` |
 | `SESSION_SECRET` | Опциональный секрет сессий длиной не менее 32 символов. Без него сервер создаёт секрет в каталоге данных |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Опциональный вход через GitHub. Callback — `/auth/github` |
-| `AI_GATEWAY_API_KEY` | Опциональный сервис диктовки из исходного шаблона для авторизованного оператора |
+| `GITHUB_OAUTH_REDIRECT_URI` | Полный адрес callback, зарегистрированный в приложении GitHub OAuth |
+| `AI_GATEWAY_API_KEY` | Модели Claude, Gemini и OpenAI через AI Gateway. Для диктовки дополнительно требуется вход через GitHub |
 
 Передача параметров OpenAI-совместимому прокси BitrixGPT возможна, если у установки есть совместимый HTTP endpoint. Поддержка вложений и рассуждений зависит от модели. Поиск в интернете требует OpenAI Responses. Карточка погоды демонстрирует интерфейс на сгенерированных примерах данных. До подключения сервера интерфейс сообщает о требуемой настройке.
+
+## Проверка
+
+После `npm run build` выполните `npm test`. Тесты запускают Nitro с временной SQLite и локальными ответами провайдеров. Команда `npm run test:provider-browser` проверяет пользовательские сценарии в Chromium. Установка Playwright и браузера приведена в [workflow](.github/workflows/verify.yml). Для проверки со своим провайдером задайте переменные из [.env.example](.env.example).
+
+При отправке клиент передаёт последнее сообщение. Сервер проверяет право оператора, загружает историю из SQLite и передаёт её выбранной модели.
 
 ## Предпросмотр
 

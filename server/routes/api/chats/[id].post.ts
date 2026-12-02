@@ -1,14 +1,14 @@
 import type { UIMessage } from 'ai'
 import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateText, isStepCount, smoothStream, streamText, toUIMessageStream } from 'ai'
 import { z } from 'zod'
-import { useUserSession } from '../../../utils/session'
+import { hasOperatorGrant, useUserSession } from '../../../utils/session'
 import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
 import { userMessageSchema } from '../../../utils/messages'
 import { defineHandler, HTTPError } from 'nitro'
-import { getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
+import { assertBodySize, getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
 import { weatherTool } from '../../../utils/tools/weather'
 import { chartTool } from '../../../utils/tools/chart'
-import { chatProvider } from '../../../utils/provider'
+import { assertProviderAccess, chatProvider } from '../../../utils/provider'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -17,29 +17,37 @@ export default defineHandler(async (event) => {
     id: z.string()
   }).parse)
 
-  const { model, messages, webSearch, reasoning } = await readValidatedBody(event, z.object({
-
-    model: z.string().max(150).optional(),
-    messages: z.array(z.custom<UIMessage>()).min(1),
-    webSearch: z.boolean().default(true),
-    reasoning: z.boolean().default(true)
-  }).parse)
-
-  const provider = chatProvider(Boolean(session.data.operator), model, reasoning)
   const db = useDrizzle()
 
   const chat = await db.query.chats.findFirst({
     where: (chat, { eq }) => and(eq(chat.id, id as string), eq(chat.userId, session.data.user?.id || session.id!)),
-    with: {
-      messages: true
-    }
+    columns: { id: true, title: true }
   })
   if (!chat) {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
   }
 
+  assertProviderAccess(hasOperatorGrant(session))
+  // Includes base64 expansion of the 4.49 MB shared attachment budget and UTF-8 text.
+  assertBodySize(event, 6_300_000)
+  const options = z.object({
+    model: z.string().max(150).optional(),
+    webSearch: z.boolean().default(true),
+    reasoning: z.boolean().default(true)
+  })
+  const input = await readValidatedBody(event, z.discriminatedUnion('trigger', [
+    options.extend({ trigger: z.literal('submit-message'), message: userMessageSchema }).strict(),
+    options.extend({ trigger: z.literal('regenerate-message') }).strict()
+  ]).parse)
+  const { model, webSearch, reasoning } = input
+  const provider = chatProvider(model, reasoning)
   if (!chat.title) {
-    const parts = chat.messages[0]?.parts as UIMessage['parts'] | null
+    const first = await db.query.messages.findFirst({
+      where: (message, { eq }) => eq(message.chatId, chat.id),
+      orderBy: (message, { asc }) => asc(message.createdAt),
+      columns: { parts: true }
+    })
+    const parts = first?.parts as UIMessage['parts'] | null
     const text = parts?.find(part => part.type === 'text')
     const prompt = text?.type === 'text' ? text.text : 'Вложение'
     const { text: generatedTitle } = await generateText({
@@ -54,11 +62,8 @@ export default defineHandler(async (event) => {
     await db.update(tables.chats).set({ title }).where(eq(tables.chats.id, id as string))
   }
 
-  const lastMessage = messages[messages.length - 1]
-  if (lastMessage?.role === 'user') {
-    const { id: messageId, parts } = await userMessageSchema.parseAsync(lastMessage).catch(() => {
-      throw new HTTPError({ statusCode: 400, statusMessage: 'Invalid message' })
-    })
+  if (input.trigger === 'submit-message') {
+    const { id: messageId, parts } = input.message
 
     const [saved] = await db.insert(tables.messages).values({
       id: messageId,

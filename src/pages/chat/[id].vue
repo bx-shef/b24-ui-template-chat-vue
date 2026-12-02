@@ -54,11 +54,13 @@ const { messages, status, error, sendMessage, regenerate, stop } = useChat({
   transport: new DefaultChatTransport({
     api: `/api/chats/${data?.id}`,
     headers: { [headerName]: csrf() },
-    body: () => ({
+    prepareSendMessagesRequest: ({ messages, trigger }) => ({ body: {
+      trigger,
+      ...(trigger === 'submit-message' && { message: messages[messages.length - 1] }),
       model: model.value,
       webSearch: webSearch.value,
       reasoning: reasoning.value
-    })
+    } })
   }),
   onData: (dataPart) => {
     if (dataPart.type === 'data-chat-title') {
@@ -93,8 +95,8 @@ async function send(text: string, attached: File[] = []) {
   sending.value = true
   try {
     // Inlined as data URLs, an app with large files would upload them first and send their URLs
-    if (attached.length + Number(Boolean(text.trim())) > 8 || attached.some(file => file.size > 4_490_000)) {
-      throw new Error('До восьми частей сообщения, до 4,49 МБ на файл.')
+    if (attached.length + Number(Boolean(text.trim())) > 8 || attached.reduce((total, file) => total + file.size, 0) > 4_490_000) {
+      throw new Error('До восьми частей сообщения, до 4,49 МБ вложений суммарно.')
     }
     const parts = await toFileUIParts(attached)
     sendMessage(text.trim() ? { text, files: parts } : { files: parts })
