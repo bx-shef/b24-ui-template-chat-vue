@@ -1,0 +1,98 @@
+// Run against the production build using the same Playwright installation as browser.cjs.
+const assert = require('node:assert/strict')
+const test = require('node:test')
+const { chromium } = require('playwright')
+
+test('Выбор модели, OAuth, диктовка с микрофоном и отправка изображения', async t => {
+  const { createServerFixture } = await import('./fixtures/server.mjs')
+  const url = await createServerFixture(t)
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+  })
+  t.after(() => browser.close())
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] })
+
+  // Use the real OAuth start/callback, cookies and popup. Replace only the external consent screen.
+  await context.route('**/auth/github', async route => {
+    const start = await route.fetch({ maxRedirects: 0 })
+    const consent = new URL(start.headers().location)
+    const callback = new URL(consent.searchParams.get('redirect_uri'))
+    callback.searchParams.set('state', consent.searchParams.get('state'))
+    callback.searchParams.set('code', 'test-callback')
+    await route.fulfill({ status: 302, headers: { ...start.headers(), location: callback.href } })
+  })
+
+  let frames = 0
+  await context.routeWebSocket(/ai-gateway/, socket => {
+    socket.onMessage(data => {
+      if (Buffer.isBuffer(data)) {
+        frames++
+        return
+      }
+      const { type } = JSON.parse(data)
+      if (type === 'transcription-stream.start') {
+        socket.send(JSON.stringify({ type: 'stream-start', warnings: [] }))
+        socket.send(JSON.stringify({ type: 'transcript-partial', text: 'Проба' }))
+      }
+      if (type === 'transcription-stream.audio-done') {
+        socket.send(JSON.stringify({ type: 'transcript-final', text: 'Проба диктовки' }))
+        socket.send(JSON.stringify({ type: 'finish', text: 'Проба диктовки', segments: [] }))
+      }
+    })
+  })
+
+  const page = await context.newPage()
+  const requests = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && /^\/api\/chats\/[^/]+$/.test(new URL(request.url()).pathname)) requests.push(request.postDataJSON())
+  })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(url)
+  await page.getByRole('button', { name: 'Доступ к модели' }).click()
+  await page.getByLabel('Код доступа к модели').fill('test-access')
+  await page.getByRole('button', { name: 'Подключиться' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
+  await page.getByLabel('Выбрать модель').click()
+  assert.equal(await page.getByRole('option').count(), 5)
+  await page.getByRole('option', { name: 'second-model' }).click()
+  await page.getByRole('button', { name: 'Войти через GitHub' }).click()
+  await page.getByRole('button', { name: 'Тест' }).waitFor()
+
+  await page.getByRole('button', { name: 'Диктовка', exact: true }).click()
+  await page.getByRole('button', { name: 'Завершить диктовку' }).waitFor()
+  await page.waitForFunction(() => document.querySelector('textarea').placeholder === 'Проба')
+  for (let i = 0; !frames && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 50))
+  assert.ok(frames > 0, 'Микрофон передал PCM-кадры через WebSocket')
+  await page.getByRole('button', { name: 'Завершить диктовку' }).click()
+  await page.waitForFunction(() => document.querySelector('textarea').value === 'Проба диктовки')
+  await page.locator('textarea').press('Enter')
+  await page.getByText('second-model Проба диктовки', { exact: true }).waitFor()
+
+  await page.getByLabel('Параметры сообщения').click()
+  const choosing = page.waitForEvent('filechooser')
+  await page.getByText('Прикрепить файлы', { exact: true }).click()
+  const file = { name: 'план.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') }
+  await (await choosing).setFiles(file)
+  await page.getByText(file.name, { exact: true }).waitFor()
+  await page.locator('textarea').fill('Смотри')
+  await page.locator('textarea').press('Enter')
+  await page.getByText('second-model image_url Смотри', { exact: true }).waitFor()
+  await page.reload()
+  await page.getByText(file.name, { exact: true }).waitFor()
+  assert.equal((await page.getByLabel('Выбрать модель').innerText()).trim(), 'second-model')
+  await page.getByRole('button', { name: 'Изменить сообщение' }).first().click()
+  await page.locator('textarea').first().fill('Другой вопрос')
+  await page.getByRole('button', { name: 'Сохранить' }).click()
+  await page.getByText('second-model Другой вопрос', { exact: true }).waitFor()
+  const retry = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(new URL(page.url()).pathname.replace('/chat/', '/api/chats/')))
+  await page.getByRole('button', { name: 'Повторить ответ' }).last().click()
+  assert.equal((await retry).status(), 200)
+  assert.ok(requests.some(body => body.trigger === 'submit-message' && body.message.role === 'user'))
+  assert.equal(requests.at(-1).trigger, 'regenerate-message')
+  assert.equal('message' in requests.at(-1), false)
+  assert.ok(requests.every(body => !('messages' in body)))
+  assert.deepEqual(errors, [])
+})

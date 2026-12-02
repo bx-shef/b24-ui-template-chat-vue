@@ -1,0 +1,168 @@
+import type { UIMessage } from 'ai'
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateText, isStepCount, smoothStream, streamText, toUIMessageStream } from 'ai'
+import { z } from 'zod'
+import { hasOperatorGrant, useUserSession } from '../../../utils/session'
+import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
+import { userMessageSchema } from '../../../utils/messages'
+import { defineHandler, HTTPError } from 'nitro'
+import { assertBodySize, getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
+import { weatherTool } from '../../../utils/tools/weather'
+import { chartTool } from '../../../utils/tools/chart'
+import { assertProviderAccess, chatProvider } from '../../../utils/provider'
+
+export default defineHandler(async (event) => {
+  const session = await useUserSession(event)
+
+  const { id } = await getValidatedRouterParams(event, z.object({
+    id: z.string()
+  }).parse)
+
+  const db = useDrizzle()
+
+  const chat = await db.query.chats.findFirst({
+    where: (chat, { eq }) => and(eq(chat.id, id as string), eq(chat.userId, session.data.user?.id || session.id!)),
+    columns: { id: true, title: true }
+  })
+  if (!chat) {
+    throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
+  }
+
+  assertProviderAccess(hasOperatorGrant(session))
+  // Includes base64 expansion of the 4.49 MB shared attachment budget and UTF-8 text.
+  assertBodySize(event, 6_300_000)
+  const options = z.object({
+    model: z.string().max(150).optional(),
+    webSearch: z.boolean().default(true),
+    reasoning: z.boolean().default(true)
+  })
+  const input = await readValidatedBody(event, z.discriminatedUnion('trigger', [
+    options.extend({ trigger: z.literal('submit-message'), message: userMessageSchema }).strict(),
+    options.extend({ trigger: z.literal('regenerate-message') }).strict()
+  ]).parse)
+  const { model, webSearch, reasoning } = input
+  const provider = chatProvider(model, reasoning)
+  if (!chat.title) {
+    const first = await db.query.messages.findFirst({
+      where: (message, { eq }) => eq(message.chatId, chat.id),
+      orderBy: (message, { asc }) => asc(message.createdAt),
+      columns: { parts: true }
+    })
+    const parts = first?.parts as UIMessage['parts'] | null
+    const text = parts?.find(part => part.type === 'text')
+    const prompt = text?.type === 'text' ? text.text : 'Вложение'
+    const { text: generatedTitle } = await generateText({
+      model: provider.model,
+      instructions: 'Сформулируй короткий заголовок этого чата. До 30 символов, без кавычек и разметки.',
+      prompt,
+      abortSignal: AbortSignal.timeout(8000),
+      maxRetries: 0,
+      maxOutputTokens: 64
+    }).catch(() => ({ text: '' }))
+    const title = (generatedTitle.trim() || prompt).slice(0, 64)
+    await db.update(tables.chats).set({ title }).where(eq(tables.chats.id, id as string))
+  }
+
+  if (input.trigger === 'submit-message') {
+    const { id: messageId, parts } = input.message
+
+    const [saved] = await db.insert(tables.messages).values({
+      id: messageId,
+      chatId: id as string,
+      role: 'user',
+      parts
+    }).onConflictDoUpdate({
+      target: tables.messages.id,
+      set: { parts },
+      // Only edit a message of this chat
+      setWhere: and(eq(tables.messages.chatId, id as string), eq(tables.messages.role, 'user'))
+    }).returning({ id: tables.messages.id })
+
+    if (!saved) {
+      throw new HTTPError({ statusCode: 409, statusMessage: 'Message belongs to another chat' })
+    }
+  }
+
+  // Web search is a provider-defined tool, each provider has its own
+  const history = await db.query.messages.findMany({
+    where: (message, { eq }) => eq(message.chatId, chat.id),
+    orderBy: (message, { asc }) => asc(message.createdAt)
+  })
+  const storedMessages = history.map(row => ({
+    id: row.id, role: row.role, parts: row.parts as UIMessage['parts']
+  }))
+  const webSearchTool = webSearch ? provider.webSearch : undefined
+
+  const webSearchInstructions = webSearchTool
+    ? `**WEB SEARCH:**
+- You have access to a web search tool to find current, up-to-date information
+- Only use it when the user explicitly asks about recent events, real-time data, or current facts
+- Do NOT search proactively — rely on your knowledge first
+- Cite your sources when providing information from web search results
+
+`
+    : ''
+
+  const abortController = new AbortController()
+  event.runtime?.node?.res?.on('close', () => abortController.abort())
+
+  const stream = createUIMessageStream({
+    execute: async ({ writer }) => {
+      const result = streamText({
+        abortSignal: abortController.signal,
+        model: provider.model,
+        instructions: `You are a knowledgeable and helpful AI assistant. ${session.data.user?.username ? `The user's name is ${session.data.user.username}.` : ''} Your goal is to provide clear, accurate, and well-structured responses.
+
+**FORMATTING RULES (CRITICAL):**
+- ABSOLUTELY NO MARKDOWN HEADINGS: Never use #, ##, ###, ####, #####, or ######
+- NO underline-style headings with === or ---
+- Use **bold text** for emphasis and section labels instead
+- Examples:
+  * Instead of "## Usage", write "**Usage:**" or just "Here's how to use it:"
+  * Instead of "# Complete Guide", write "**Complete Guide**" or start directly with content
+- Start all responses with content, never with a heading
+
+${webSearchInstructions}**RESPONSE QUALITY:**
+- Be concise yet comprehensive
+- Use examples when helpful
+- Break down complex topics into digestible parts
+- Maintain a friendly, professional tone`,
+        messages: await convertToModelMessages(storedMessages),
+        tools: {
+          chart: chartTool,
+          weather: weatherTool,
+          ...(webSearchTool && { web_search: webSearchTool })
+        },
+        providerOptions: provider.providerOptions,
+        stopWhen: isStepCount(5),
+        experimental_transform: smoothStream()
+      })
+
+      if (!chat.title) {
+        writer.write({
+          type: 'data-chat-title',
+          data: { message: 'Generating title...' },
+          transient: true
+        })
+      }
+
+      writer.merge(toUIMessageStream({
+        stream: result.stream,
+        sendSources: true,
+        sendReasoning: reasoning
+      }))
+    },
+    onEnd: async ({ messages }) => {
+      if (!messages.length) return
+      await db.insert(tables.messages).values(messages.map(message => ({
+        id: message.id,
+        chatId: chat.id,
+        role: message.role as 'user' | 'assistant',
+        parts: message.parts
+      }))).onConflictDoNothing()
+    }
+  })
+
+  return createUIMessageStreamResponse({
+    stream
+  })
+})

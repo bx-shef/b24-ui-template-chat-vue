@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://chat-vue.templates.bx-shef.by/sitemap.xml

@@ -1,0 +1,7 @@
+# Чат с ИИ · Vue и Bitrix24 UI
+
+Чат Vue с сервером Nitro принимает свободные вопросы, поддерживает потоковые ответы, редактирование, оценки и добровольный доступ по ссылке. Переписка сохраняется на сервере в SQLite. Администратор подключает OpenAI, DeepSeek или совместимый сервер в Docker.
+
+- [Чат](https://chat-vue.templates.bx-shef.by/)
+- [Исходники и настройка](https://github.com/bx-shef/b24-ui-template-chat-vue)
+- [Все шаблоны](https://b24-ui.bx-shef.by/templates/)
