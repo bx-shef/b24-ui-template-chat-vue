@@ -48,6 +48,10 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
     if (request.method() === 'POST' && /^\/api\/chats\/[^/]+$/.test(new URL(request.url()).pathname)) requests.push(request.postDataJSON())
   })
   const errors = []
+  await page.route(/^https:\/\/(?:api\.iconify\.design|api\.simplesvg\.com|api\.unisvg\.com)\//, route => {
+    errors.push('Внешняя загрузка иконки: ' + route.request().url())
+    return route.abort()
+  })
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(url)
   await page.getByRole('button', { name: 'Доступ к модели' }).click()

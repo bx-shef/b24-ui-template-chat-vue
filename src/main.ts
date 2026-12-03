@@ -1,5 +1,6 @@
 import './assets/css/main.css'
 
+import { addCollection } from '@iconify/vue'
 import { createApp } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import { createRouter, createWebHistory } from 'vue-router'
@@ -9,6 +10,9 @@ import { createHead } from '@unhead/vue/client'
 import ui from '@bxshefby/b24ui-nuxt/vue-plugin'
 
 import App from './App.vue'
+
+declare const __CHAT_ICONS__: Parameters<typeof addCollection>[0]
+addCollection(__CHAT_ICONS__)
 
 const app = createApp(App)
 
