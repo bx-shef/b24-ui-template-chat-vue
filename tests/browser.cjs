@@ -11,13 +11,21 @@ async function verify(browser, width, colorScheme) {
   try {
     const page = await context.newPage()
     const errors = []
+    await page.route(/^https:\/\/(?:api\.iconify\.design|api\.simplesvg\.com|api\.unisvg\.com)\//, route => {
+      errors.push('Внешняя загрузка иконки: ' + route.request().url())
+      return route.abort()
+    })
     page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
     async function visit(path) {
       const response = await page.goto(base + path)
       assert.equal(response.status(), 200, path)
       await page.locator('#app:has(*)').waitFor({ state: 'attached' })
     }
     await visit('/')
+    await page.getByRole('button', { name: 'Доступ к модели' }).locator('svg').waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
     assert.ok(await page.title())
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
