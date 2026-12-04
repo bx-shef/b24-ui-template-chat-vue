@@ -4,7 +4,9 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173'
 
 async function verify(browser, width, colorScheme) {
   const context = await browser.newContext({
-    viewport: { width, height: width === 390 ? 844 : 900 },
+    viewport: { width, height: width === 320 ? 740 : width === 390 ? 844 : 900 },
+    isMobile: width === 320,
+    hasTouch: width === 320,
     colorScheme,
     permissions: ['clipboard-read', 'clipboard-write']
   })
@@ -29,6 +31,31 @@ async function verify(browser, width, colorScheme) {
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
     assert.ok(await page.title())
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    if (width === 320) {
+      const suggestion = page.getByRole('button', { name: 'Как Битрикс24 помогает отделу продаж?', exact: true })
+      // Measuring the untouched page matters: locator.tap() would silently scroll the overflow into view.
+      const bounds = await suggestion.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        const x = box.right - 6
+        const y = box.top + box.height / 2
+        const label = document.createRange()
+        label.selectNodeContents(el.querySelector('[data-slot="labelInner"]'))
+        const clipped = [...label.getClientRects()].some(line =>
+          line.left < box.left || line.right > box.right || line.top < box.top || line.bottom > box.bottom
+        )
+        return { x, y, right: box.right, hit: el.contains(document.elementFromPoint(x, y)), clipped }
+      })
+      assert.ok(bounds.right <= width && bounds.hit && !bounds.clipped, JSON.stringify(bounds))
+      assert.deepEqual(errors, [])
+      const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/chats')
+      await page.touchscreen.tap(bounds.x, bounds.y)
+      const response = await created
+      assert.equal(response.status(), 200)
+      const chat = await response.json()
+      await page.waitForURL(url => url.pathname === '/chat/' + chat.id)
+      console.log('PASS', width, colorScheme)
+      return
+    }
     await page.keyboard.press('Tab')
     assert.ok(await page.evaluate(() => document.activeElement !== document.body))
     const input = page.locator('textarea').first()
@@ -50,7 +77,7 @@ async function verify(browser, width, colorScheme) {
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       for (const theme of ['light', 'dark']) await verify(browser, width, theme)
     }
   } finally {
