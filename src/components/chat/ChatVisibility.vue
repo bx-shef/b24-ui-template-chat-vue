@@ -27,7 +27,7 @@ const options = [
     value: 'private' as const,
     label: 'Личный чат',
     description: 'Доступ только для вас',
-    icon: 'i-bx24-outline-lock-m'
+    icon: 'i-bx24-outline-lock-l'
   },
   {
     value: 'public' as const,

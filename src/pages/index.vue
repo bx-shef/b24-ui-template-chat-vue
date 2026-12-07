@@ -77,7 +77,7 @@ const quickChats = [
   },
   {
     label: 'Построй график продаж',
-    icon: 'i-bx24-outline-graphs-diagram'
+    icon: 'i-bx24-outline-trend-up'
   }
 ]
 </script>

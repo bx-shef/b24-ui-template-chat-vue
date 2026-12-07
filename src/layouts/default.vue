@@ -44,7 +44,7 @@ function getChatActions(item: { id: string, label: string }): DropdownMenuItem[]
   return [[
     {
       label: 'Переименовать',
-      icon: 'i-bx24-outline-edit-m',
+      icon: 'i-bx24-outline-edit-l',
       onSelect: () => renameChat(item.id, item.label === 'Без названия' ? '' : item.label)
     }
   ], [
@@ -81,7 +81,7 @@ defineShortcuts({
           class="flex items-center gap-0.5 outline-primary/25 focus-visible:outline-3 rounded-md"
         >
           <B24Icon
-            name="i-bx24-outline-chats"
+            name="i-bx24-file-type-vue"
             class="h-5 w-auto shrink-0"
           />
           <span class="text-xl font-bold text-highlighted">Чат</span>
@@ -141,7 +141,7 @@ defineShortcuts({
             >
               <B24Button
                 as="div"
-                icon="i-bx24-outline-more-m"
+                icon="i-bx24-outline-more-l"
                 color="air-tertiary-no-accent"
                 size="sm"
                 class="rounded-[5px] hover:bg-accented/50 focus-visible:bg-accented/50 data-[state=open]:bg-accented/50"
@@ -162,7 +162,7 @@ defineShortcuts({
         <B24Button
           v-else-if="config.github"
           :label="collapsed ? '' : 'Войти через GitHub'"
-          icon="i-bx24-outline-developer-resources"
+          icon="i-bx24-social-github"
           color="air-tertiary-no-accent"
           class="w-full"
           @click="openInPopup('/auth/github')"

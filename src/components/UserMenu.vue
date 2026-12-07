@@ -60,7 +60,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   }]
 }], [{
   label: 'Шаблоны',
-  icon: 'i-bx24-outline-template-task',
+  icon: 'i-bx24-outline-browser',
   children: [{
     label: 'Starter',
     to: 'https://starter-vue.templates.bx-shef.by/'
@@ -81,7 +81,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   target: '_blank'
 }, {
   label: 'Репозиторий GitHub',
-  icon: 'i-bx24-outline-developer-resources',
+  icon: 'i-bx24-social-github',
   to: 'https://github.com/bx-shef/b24-ui-template-chat-vue',
   target: '_blank'
 }, {
@@ -106,7 +106,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
     <B24Button
       v-bind="{
         label: collapsed ? undefined : (user?.name || user?.username),
-        trailingIcon: collapsed ? undefined : 'i-bx24-outline-chevron-down-m'
+        trailingIcon: collapsed ? undefined : 'i-bx24-actions-expand-1'
       }"
       :avatar="{
         src: user?.avatar || undefined,
