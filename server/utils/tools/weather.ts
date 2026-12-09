@@ -5,12 +5,12 @@ import { z } from 'zod'
 export type WeatherUIToolInvocation = UIToolInvocation<typeof weatherTool>
 
 const getWeatherData = (k: string) => ({
-  'sunny': { text: 'Ясно', icon: 'i-lucide-sun' },
+  'sunny': { text: 'Ясно', icon: 'i-bx24-outline-sun' },
   'partly-cloudy': { text: 'Переменная облачность', icon: 'i-lucide-cloud-sun' },
-  'cloudy': { text: 'Облачно', icon: 'i-lucide-cloud' },
+  'cloudy': { text: 'Облачно', icon: 'i-bx24-outline-cloud' },
   'rainy': { text: 'Дождь', icon: 'i-lucide-cloud-rain' },
   'foggy': { text: 'Туман', icon: 'i-lucide-cloud-fog' }
-}[k] || { text: 'Ясно', icon: 'i-lucide-sun' })
+}[k] || { text: 'Ясно', icon: 'i-bx24-outline-sun' })
 
 export const weatherTool = tool({
   description: 'Generate an explicitly illustrative weather card with sample data; always identify it as a demo, never as a real forecast',

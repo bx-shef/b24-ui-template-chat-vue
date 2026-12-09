@@ -14,9 +14,9 @@ const color = computed(() => {
 
 const icon = computed(() => {
   return ({
-    'input-available': 'i-bx24-outline-graphs-diagram',
-    'output-error': 'i-bx24-outline-alert'
-  })[props.invocation.state as string] || 'i-bx24-outline-process'
+    'input-available': 'i-bx24-outline-trend-up',
+    'output-error': 'i-bx24-outline-alert-accent'
+  })[props.invocation.state as string] || 'i-bx24-animated-loader-wait'
 })
 
 const message = computed(() => {
@@ -33,10 +33,10 @@ const type = computed(() => {
 })
 
 const typeIcon = computed(() => ({
-  line: 'i-bx24-outline-graphs-diagram',
-  area: 'i-bx24-outline-graphs-diagram',
+  line: 'i-bx24-outline-trend-up',
+  area: 'i-bx24-outline-graphs-area',
   bar: 'i-bx24-outline-graphs-diagram',
-  donut: 'i-bx24-outline-graphs-diagram'
+  donut: 'i-bx24-outline-graphs-pie'
 })[type.value])
 
 const categories = computed(() => props.invocation.output?.series.map(serie => ({
@@ -110,7 +110,6 @@ const data = computed(() => {
         <B24Icon
           :name="icon"
           class="size-8 mx-auto mb-2"
-          :class="[invocation.state === 'input-streaming' && 'animate-spin']"
         />
         <div class="text-sm">
           {{ message }}

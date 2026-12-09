@@ -49,7 +49,7 @@ const items = computed<DropdownMenuItem[][]>(() => [props.open
     size="sm"
   >
     <B24Button
-      icon="i-bx24-outline-plus-m"
+      icon="i-bx24-outline-plus-l"
       color="air-tertiary-no-accent"
       size="sm"
       aria-label="Параметры сообщения"
