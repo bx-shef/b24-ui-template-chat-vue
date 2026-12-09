@@ -44,6 +44,7 @@ globalThis.fetch = async (input, options) => {
       id: 'title', created: 1, model: body.model, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Заголовок из модели' } }]
     })
     const parts = body.messages.at(-1).content
+    if (JSON.stringify(parts).includes('ПУСТОЙ БАЛАНС')) return Response.json({ error: { message: 'Insufficient Balance' } }, { status: 402 })
     const reply = typeof parts === 'string' ? parts : parts.map(part => part.text || part.type).join(' ')
     const chunk = {
       id: 'completion', model: body.model, created: 1, object: 'chat.completion.chunk',

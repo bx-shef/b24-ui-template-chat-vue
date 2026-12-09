@@ -4,7 +4,7 @@ import { $fetch } from 'ofetch'
 import type { providerConfig } from '../../server/utils/provider'
 
 type Configuration = ReturnType<typeof providerConfig>
-const config = ref<Configuration>({ provider: '', model: '', configured: false, github: false, dictation: false, models: [] })
+const config = ref<Configuration>({ provider: '', model: '', configured: false, github: false, dictation: false, publicAccess: false, models: [] })
 const model = useStorage<string>('chat:model', '')
 
 export function useModels() {
