@@ -160,6 +160,11 @@ test('открытое демо отвечает без кода и ограни
   assert.match(JSON.stringify(stored.messages.at(-1).parts), /first-model Вопрос без кода/)
   assert.equal((await ask(first, 'я'.repeat(51))).status, 413)
   assert.equal((await first('/api/chats', 'POST', { input: 'я'.repeat(51) })).status, 413)
+  // Вложение посетителю не принимается: оно пишется в базу и уходит провайдеру мимо лимита длины.
+  const own = await (await first('/api/chats', 'POST', { input: 'Для вложения' })).json()
+  const gif = { type: 'file', filename: 'a.gif', mediaType: 'image/gif', url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }
+  const withFile = await first('/api/chats/' + own.id, 'POST', { model: 'first-model', trigger: 'submit-message', message: { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Смотри' }, gif] } })
+  assert.equal(withFile.status, 400)
   await ask(first, 'Второй')
   await ask(first, 'Третий')
   const denied = await ask(first, 'Четвёртый', 429)

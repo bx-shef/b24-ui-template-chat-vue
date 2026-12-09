@@ -63,9 +63,12 @@ export function consumeQuota(event: HTTPEvent, sessionId?: string, now = Date.no
   if (hits.size > 10_000) for (const key of [...hits.keys()]) if (!recent(key, DAY, now).length) hits.delete(key)
 }
 
-export function assertPromptFits(text: string) {
+/** Посетителю открытого демо вложения не принимаются: они пишутся в базу и уходят провайдеру мимо лимита длины вопроса. */
+export function assertPromptFits(text: string | { type: string, text?: string }[]) {
   const { promptChars } = limits()
-  if (text.length > promptChars) throw new HTTPError({ statusCode: 413, message: 'Вопрос длиннее ' + promptChars + ' символов — сократите его.' })
+  const parts = typeof text === 'string' ? [{ type: 'text', text }] : text
+  if (parts.some(part => part.type !== 'text')) throw new HTTPError({ statusCode: 400, message: 'В открытом демо вложения не принимаются — отправьте текстовый вопрос.' })
+  if (parts.reduce((total, part) => total + (part.text?.length ?? 0), 0) > promptChars) throw new HTTPError({ statusCode: 413, message: 'Вопрос длиннее ' + promptChars + ' символов — сократите его.' })
 }
 
 export function assertChatLength(count: number) {

@@ -45,7 +45,7 @@ export default defineHandler(async (event) => {
 
   // Посетитель открытого демо: длина вопроса и разговора, затем число запросов на посетителя и на стенд.
   if (access === 'visitor') {
-    if (input.trigger === 'submit-message') assertPromptFits(input.message.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join(''))
+    if (input.trigger === 'submit-message') assertPromptFits(input.message.parts)
     const stored = await db.select({ id: tables.messages.id }).from(tables.messages).where(eq(tables.messages.chatId, id as string))
     assertChatLength(stored.length)
     consumeQuota(event, session.id)
