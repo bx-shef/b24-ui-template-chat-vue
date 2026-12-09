@@ -39,8 +39,10 @@ async function createChat(prompt: string) {
 
     await fetchChats()
     await router.push(`/chat/${chat?.id}`)
-  } catch {
-    toast.add({ description: 'Не удалось создать чат. Повторите отправку.', color: 'air-primary-alert' })
+  } catch (error) {
+    // Текст отказа сервера (длина) полезнее общей фразы: повтор того же запроса не поможет
+    const reason = (error as { data?: { message?: string } }).data?.message
+    toast.add({ description: reason || 'Не удалось создать чат. Повторите отправку.', color: 'air-primary-alert' })
   } finally {
     loading.value = false
   }
