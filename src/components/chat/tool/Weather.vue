@@ -15,9 +15,9 @@ const color = computed(() => {
 
 const icon = computed(() => {
   return ({
-    'input-available': 'i-bx24-outline-sun',
-    'output-error': 'i-bx24-outline-alert'
-  })[props.invocation.state as string] || 'i-bx24-outline-process'
+    'input-available': 'i-lucide-cloud-sun',
+    'output-error': 'i-bx24-outline-alert-accent'
+  })[props.invocation.state as string] || 'i-bx24-animated-loader-wait'
 })
 
 const message = computed(() => {
@@ -52,7 +52,7 @@ const message = computed(() => {
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2">
           <B24Icon
-            :name="invocation.output.condition.icon.includes('sun') ? 'i-bx24-outline-sun' : 'i-bx24-outline-cloud'"
+            :name="invocation.output.condition.icon"
             class="size-6 text-white"
           />
           <div class="text-sm font-medium">
@@ -63,14 +63,14 @@ const message = computed(() => {
         <div class="flex gap-3 text-xs">
           <div class="flex items-center gap-1">
             <B24Icon
-              name="i-bx24-outline-cloud"
+              name="i-lucide-droplets"
               class="size-3 text-white/70"
             />
             <span>{{ invocation.output.humidity }}%</span>
           </div>
           <div class="flex items-center gap-1">
             <B24Icon
-              name="i-bx24-outline-cloud"
+              name="i-lucide-wind"
               class="size-3 text-white/70"
             />
             <span>{{ invocation.output.windSpeed }} км/ч</span>
@@ -92,7 +92,7 @@ const message = computed(() => {
           </div>
 
           <B24Icon
-            :name="forecast.condition.icon.includes('sun') ? 'i-bx24-outline-sun' : 'i-bx24-outline-cloud'"
+            :name="forecast.condition.icon"
             class="size-5 text-white"
           />
           <div class="text-xs font-medium">
@@ -124,7 +124,6 @@ const message = computed(() => {
         <B24Icon
           :name="icon"
           class="size-8 mx-auto mb-2"
-          :class="[invocation.state === 'input-streaming' && 'animate-spin']"
         />
         <div class="text-sm">
           {{ message }}

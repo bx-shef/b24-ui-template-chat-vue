@@ -20,7 +20,7 @@ export const useChats = createSharedComposable(() => {
       id: chat.id,
       label: chat.title || 'Без названия',
       to: `/chat/${chat.id}`,
-      icon: 'i-bx24-outline-message',
+      icon: 'i-bx24-outline-messenger',
       createdAt: String(chat.createdAt)
     }) as Chat)).catch(error => {
       console.error(error)

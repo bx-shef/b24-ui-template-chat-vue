@@ -25,7 +25,7 @@ async function rename() {
 const items = computed<DropdownMenuItem[][]>(() => [[
   {
     label: 'Переименовать',
-    icon: 'i-bx24-outline-edit-m',
+    icon: 'i-bx24-outline-edit-l',
     onSelect: rename
   }
 ], [
@@ -54,7 +54,7 @@ const items = computed<DropdownMenuItem[][]>(() => [[
   >
     <B24Button
       color="air-tertiary-no-accent"
-      trailing-icon="i-bx24-outline-chevron-down-m"
+      trailing-icon="i-bx24-outline-chevron-down-l"
       :label="displayTitle"
       :class="['group min-w-0 max-w-3xs data-[state=open]:bg-elevated', { 'text-muted': !title }]"
       :b24ui="{
