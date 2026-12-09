@@ -11,10 +11,8 @@ import ui from '@bxshefby/b24ui-nuxt/vue-plugin'
 
 import App from './App.vue'
 
-declare const __CHAT_ICONS__: Parameters<typeof addCollection>[0]
-declare const __CHAT_LUCIDE_ICONS__: Parameters<typeof addCollection>[0]
-addCollection(__CHAT_ICONS__)
-addCollection(__CHAT_LUCIDE_ICONS__)
+declare const __CHAT_ICONS__: Parameters<typeof addCollection>[0][]
+for (const collection of __CHAT_ICONS__) addCollection(collection)
 
 const app = createApp(App)
 

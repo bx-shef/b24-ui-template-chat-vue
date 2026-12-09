@@ -4,7 +4,9 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173'
 
 async function verify(browser, width, colorScheme) {
   const context = await browser.newContext({
-    viewport: { width, height: width === 390 ? 844 : 900 },
+    viewport: { width, height: width === 320 ? 740 : width === 390 ? 844 : 900 },
+    isMobile: width === 320,
+    hasTouch: width === 320,
     colorScheme,
     permissions: ['clipboard-read', 'clipboard-write']
   })
@@ -29,6 +31,31 @@ async function verify(browser, width, colorScheme) {
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
     assert.ok(await page.title())
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    if (width === 320) {
+      const suggestion = page.getByRole('button', { name: 'Как Битрикс24 помогает отделу продаж?', exact: true })
+      // Measuring the untouched page matters: locator.tap() would silently scroll the overflow into view.
+      const bounds = await suggestion.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        const x = box.right - 6
+        const y = box.top + box.height / 2
+        const label = document.createRange()
+        label.selectNodeContents(el.querySelector('[data-slot="labelInner"]'))
+        const clipped = [...label.getClientRects()].some(line =>
+          line.left < box.left || line.right > box.right || line.top < box.top || line.bottom > box.bottom
+        )
+        return { x, y, right: box.right, hit: el.contains(document.elementFromPoint(x, y)), clipped }
+      })
+      assert.ok(bounds.right <= width && bounds.hit && !bounds.clipped, JSON.stringify(bounds))
+      assert.deepEqual(errors, [])
+      const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/chats')
+      await page.touchscreen.tap(bounds.x, bounds.y)
+      const response = await created
+      assert.equal(response.status(), 200)
+      const chat = await response.json()
+      await page.waitForURL(url => url.pathname === '/chat/' + chat.id)
+      console.log('PASS', width, colorScheme)
+      return
+    }
     await page.keyboard.press('Tab')
     assert.ok(await page.evaluate(() => document.activeElement !== document.body))
     const input = page.locator('textarea').first()
@@ -40,6 +67,27 @@ async function verify(browser, width, colorScheme) {
     await page.keyboard.press('Control+k')
     await page.getByRole('dialog').first().waitFor()
     await page.keyboard.press('Escape')
+    if (width === 1440 && colorScheme === 'light') {
+      const id = 'weather-icon-check'
+      const conditions = ['cloud-sun', 'cloud-rain', 'cloud-fog']
+      const output = {
+        location: 'Минск', temperature: 10, temperatureHigh: 12, temperatureLow: 7,
+        humidity: 85, windSpeed: 12, condition: { icon: 'i-lucide-cloud', text: 'Облачно' },
+        dailyForecast: conditions.map((name, day) => ({ day: String(day + 1), high: 12, low: 7, condition: { icon: 'i-lucide-' + name } }))
+      }
+      await page.route('**/api/chats/' + id, route => route.fulfill({ json: {
+        id, title: 'Архивный прогноз', isOwner: false, visibility: 'public',
+        messages: [{ id: 'forecast', role: 'assistant', parts: [{ type: 'tool-weather', toolCallId: 'weather', state: 'output-available', input: {}, output }] }]
+      } }))
+      await visit('/chat/' + id)
+      await page.getByText('Облачно', { exact: true }).waitFor()
+      const card = page.getByText('Облачно', { exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-gradient")][1]')
+      const fallbacks = card.locator('svg.iconify--lucide')
+      await fallbacks.nth(4).waitFor()
+      const drawings = await fallbacks.evaluateAll(icons => icons.map(svg => svg.innerHTML))
+      assert.equal(new Set(drawings).size, 5, 'Разные SVG для влажности, ветра и трёх состояний прогноза')
+      assert.equal(await card.locator('svg.iconify--bx24').count(), 1, 'Архивное облако отображается знаком BX24')
+    }
     assert.deepEqual(errors, [])
     console.log('PASS', width, colorScheme)
   } finally {
@@ -50,7 +98,7 @@ async function verify(browser, width, colorScheme) {
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       for (const theme of ['light', 'dark']) await verify(browser, width, theme)
     }
   } finally {

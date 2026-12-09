@@ -2,6 +2,20 @@
 import { computed } from 'vue'
 import type { WeatherUIToolInvocation } from '../../../../server/utils/tools/weather'
 
+// Older saved replies contain Lucide identifiers for sun and cloud.
+function weatherIcon(icon: string) {
+  switch (icon) {
+    case 'i-lucide-sun': return 'i-bx24-outline-sun'
+    case 'i-lucide-cloud': return 'i-bx24-outline-cloud'
+    case 'i-bx24-outline-sun':
+    case 'i-bx24-outline-cloud':
+    case 'i-lucide-cloud-sun':
+    case 'i-lucide-cloud-rain':
+    case 'i-lucide-cloud-fog': return icon
+    default: return ''
+  }
+}
+
 const props = defineProps<{
   invocation: WeatherUIToolInvocation
 }>()
@@ -52,7 +66,7 @@ const message = computed(() => {
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2">
           <B24Icon
-            :name="invocation.output.condition.icon"
+            :name="weatherIcon(invocation.output.condition.icon)"
             class="size-6 text-white"
           />
           <div class="text-sm font-medium">
@@ -92,7 +106,7 @@ const message = computed(() => {
           </div>
 
           <B24Icon
-            :name="forecast.condition.icon"
+            :name="weatherIcon(forecast.condition.icon)"
             class="size-5 text-white"
           />
           <div class="text-xs font-medium">
@@ -124,6 +138,7 @@ const message = computed(() => {
         <B24Icon
           :name="icon"
           class="size-8 mx-auto mb-2"
+          :class="[invocation.state === 'input-streaming' && 'animate-spin']"
         />
         <div class="text-sm">
           {{ message }}

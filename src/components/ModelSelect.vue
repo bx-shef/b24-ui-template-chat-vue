@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { $fetch } from 'ofetch'
 import { useUserSession } from '../composables/useUserSession'
 import { useModels } from '../composables/useModels'
@@ -22,11 +22,19 @@ async function authorize() {
     message.value = 'Не удалось подтвердить код доступа.'
   }
 }
+const modelItems = computed(() => config.value.models.map(item => {
+  const prefix = item.value.split('/')[0]
+  const icon = prefix === 'anthropic' ? 'i-simple-icons:anthropic'
+    : prefix === 'google' ? 'i-bx24-common-service-google'
+    : prefix === 'openai' ? 'i-simple-icons:openai' : undefined
+  return { ...item, icon }
+}))
 </script>
 <template>
   <B24SelectMenu
     v-model="model"
-    :items="config.models"
+    :items="modelItems"
+    :icon="modelItems.find(item => item.value === model)?.icon"
     value-key="value"
     size="sm"
     aria-label="Выбрать модель"

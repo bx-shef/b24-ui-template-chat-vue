@@ -115,7 +115,13 @@ const quickChats = [
             :label="quickChat.label"
             size="sm"
             color="air-tertiary-no-accent"
-            class="rounded-full ring-1 ring-inset ring-(--ui-color-divider-default) hover:ring-(--ui-color-accent-main-primary)"
+            :b24ui="{
+              base: 'h-auto',
+              baseLine: 'min-h-(--ui-btn-height) h-auto py-1',
+              label: 'min-w-0 h-auto',
+              labelInner: 'whitespace-normal leading-tight text-start'
+            }"
+            class="max-w-full rounded-full ring-1 ring-inset ring-(--ui-color-divider-default) hover:ring-(--ui-color-accent-main-primary)"
             @click="createChat(quickChat.label)"
           />
         </div>
