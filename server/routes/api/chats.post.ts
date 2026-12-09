@@ -3,6 +3,7 @@ import { assertBodySize, readValidatedBody } from 'nitro/h3'
 import { z } from 'zod'
 import { useUserSession } from '../../utils/session'
 import { useDrizzle, tables } from '../../utils/drizzle'
+import { assertPromptFits, publicAccess } from '../../utils/limits'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -11,6 +12,7 @@ export default defineHandler(async (event) => {
   const { input } = await readValidatedBody(event, z.object({
     input: z.string().trim().min(1).max(32000)
   }).parse)
+  if (publicAccess()) assertPromptFits(input)
   const db = useDrizzle()
 
   const [chat] = await db.insert(tables.chats).values({

@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { createServerFixture } from './fixtures/server.mjs'
 
 function browser(url, cookies = new Map()) {
-  return async (path, method = 'GET', body) => {
+  return async (path, method = 'GET', body, address) => {
     const headers = { cookie: [...cookies].map(([key, value]) => key + '=' + value).join('; ') }
+    if (address) headers['x-forwarded-for'] = address
     if (method !== 'GET') {
       headers['x-csrf-token'] = cookies.get('csrf-token') || ''
       headers['content-type'] = 'application/json'
@@ -124,4 +125,112 @@ test('Ротация кода отзывает генерацию и дикто�
   } finally {
     await rm(dataDir, { recursive: true, force: true })
   }
+})
+
+test('открытое демо отвечает без кода и ограничивает запросы, длину и сбои модели', async t => {
+  const url = await createServerFixture(t, 'deepseek', {
+    token: '',
+    env: {
+      CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '', CHAT_LIMIT_VISITOR_PER_HOUR: '3', CHAT_LIMIT_STAND_PER_DAY: '6',
+      CHAT_LIMIT_PROMPT_CHARS: '50', CHAT_LIMIT_CHAT_MESSAGES: '6'
+    }
+  })
+  const visitor = address => {
+    const call = browser(url)
+    const ready = call('/api/provider')
+    return async (path, method, body) => { await ready; return call(path, method, body, address) }
+  }
+  const settings = await (await browser(url)('/api/provider')).json()
+  assert.equal(settings.configured, true)
+  assert.equal(settings.publicAccess, true)
+  assert.doesNotMatch(JSON.stringify(settings), /test-provider-key/)
+  async function ask(call, input, status = 200) {
+    const created = await call('/api/chats', 'POST', { input })
+    if (created.status !== 200) return created
+    const chat = await created.json()
+    const response = await call('/api/chats/' + chat.id, 'POST', { model: 'first-model', trigger: 'regenerate-message' })
+    assert.equal(response.status, status, input)
+    response.chatId = chat.id
+    return response
+  }
+  const first = visitor('203.0.113.1')
+  const answered = await ask(first, 'Вопрос без кода')
+  assert.match(await answered.text(), /text-delta/)
+  const stored = await (await first('/api/chats/' + answered.chatId)).json()
+  assert.match(JSON.stringify(stored.messages.at(-1).parts), /first-model Вопрос без кода/)
+  assert.equal((await ask(first, 'я'.repeat(51))).status, 413)
+  assert.equal((await first('/api/chats', 'POST', { input: 'я'.repeat(51) })).status, 413)
+  // Вложение посетителю не принимается: оно пишется в базу и уходит провайдеру мимо лимита длины.
+  const own = await (await first('/api/chats', 'POST', { input: 'Для вложения' })).json()
+  const gif = { type: 'file', filename: 'a.gif', mediaType: 'image/gif', url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }
+  const withFile = await first('/api/chats/' + own.id, 'POST', { model: 'first-model', trigger: 'submit-message', message: { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Смотри' }, gif] } })
+  assert.equal(withFile.status, 400)
+  await ask(first, 'Второй')
+  await ask(first, 'Третий')
+  const denied = await ask(first, 'Четвёртый', 429)
+  assert.match((await denied.json()).message, /предел демо/)
+  assert.ok(Number(denied.headers.get('retry-after')) > 0)
+  await ask(visitor('203.0.113.2'), 'Другой посетитель')
+  const failed = await (await ask(visitor('203.0.113.3'), 'ПУСТОЙ БАЛАНС')).text()
+  assert.match(failed, /Баланс ключа провайдера исчерпан/)
+  assert.doesNotMatch(failed, /Insufficient|test-provider-key/)
+  await ask(visitor('203.0.113.4'), 'Шестой за сутки')
+  assert.match((await (await ask(visitor('203.0.113.5'), 'Седьмой', 429)).json()).message, /Дневной лимит/)
+})
+
+test('открытое демо: длина разговора, ключи адреса и сеанса, обход оператором, тайм-аут провайдера', async t => {
+  const url = await createServerFixture(t, 'deepseek', {
+    token: 'operator-code',
+    env: {
+      CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '', CHAT_LIMIT_VISITOR_PER_HOUR: '2', CHAT_LIMIT_STAND_PER_DAY: '100',
+      CHAT_LIMIT_CHAT_MESSAGES: '4', CHAT_LIMIT_MODEL_TIMEOUT_MS: '1500'
+    }
+  })
+  const visitor = address => {
+    const call = browser(url)
+    const ready = call('/api/provider')
+    return async (path, method, body) => { await ready; return call(path, method, body, address) }
+  }
+  async function ask(call, input, status = 200) {
+    const { id } = await (await call('/api/chats', 'POST', { input })).json()
+    const response = await call('/api/chats/' + id, 'POST', { model: 'first-model', trigger: 'regenerate-message' })
+    assert.equal(response.status, status, input)
+    // Ответ дочитываем: сообщение модели сохраняется, когда поток закончился
+    if (status === 200) await response.clone().text()
+    return { id, response }
+  }
+  const submit = async (call, id, text, status) => {
+    const message = { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text }] }
+    const response = await call('/api/chats/' + id, 'POST', { model: 'first-model', trigger: 'submit-message', message })
+    assert.equal(response.status, status, text)
+    if (status === 200) await response.clone().text()
+    return response
+  }
+  // Длина разговора: второй вопрос помещается (4 сообщения), третий — 409, и квота на него не списывается.
+  const first = visitor('203.0.113.1')
+  const { id } = await ask(first, 'Первый')
+  await submit(first, id, 'Второй', 200)
+  const full = await submit(first, id, 'Третий', 409)
+  assert.match((await full.json()).message, /не больше 4 сообщений/)
+  // Тот же адрес с новым сеансом лимит не обходит: два ответа уже потрачены.
+  assert.match((await (await ask(visitor('203.0.113.1'), 'Новый сеанс', 429)).response.json()).message, /предел демо/)
+  // Без адреса действует ключ сеанса.
+  const bare = visitor()
+  await ask(bare, 'Раз')
+  await ask(bare, 'Два')
+  await ask(bare, 'Три', 429)
+  // Стирание ответа перед повтором не проходит при исчерпанном лимите, и ответ остаётся.
+  const stored = await (await first('/api/chats/' + id)).json()
+  const answer = stored.messages.find(m => m.role === 'assistant')
+  assert.equal((await first('/api/chats/messages/' + id, 'DELETE', { messageId: answer.id, type: 'regenerate' })).status, 429)
+  assert.equal((await (await first('/api/chats/' + id)).json()).messages.length, stored.messages.length)
+  // Оператор с кодом идёт без лимитов даже в открытом режиме.
+  const operator = visitor('203.0.113.1')
+  assert.equal((await operator('/api/operator', 'POST', { token: 'operator-code' })).status, 200)
+  for (const text of ['О1', 'О2', 'О3']) await ask(operator, text)
+  // Провайдер молчит дольше предела: поток сообщает об ошибке.
+  const silent = await ask(visitor('203.0.113.9'), 'ЗАВИСАНИЕ')
+  const text = await silent.response.text()
+  assert.match(text, /"type":"error"/)
+  assert.match(text, /Модель не ответила вовремя/)
 })

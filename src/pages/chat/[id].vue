@@ -48,14 +48,17 @@ if (isOwner.value) {
 
 const input = ref('')
 
-const { messages, status, error, sendMessage, regenerate, stop } = useChat({
+// Последний вид запроса: отказ сервера до сохранения нового вопроса нужно отличать от сбоя повтора
+let lastTrigger = ''
+
+const { messages, status, error, sendMessage, regenerate, stop, clearError } = useChat({
   id: data?.id,
   messages: data?.messages,
   transport: new DefaultChatTransport({
     api: `/api/chats/${data?.id}`,
     headers: { [headerName]: csrf() },
     prepareSendMessagesRequest: ({ messages, trigger }) => ({ body: {
-      trigger,
+      trigger: (lastTrigger = trigger),
       ...(trigger === 'submit-message' && { message: messages[messages.length - 1] }),
       model: model.value,
       webSearch: webSearch.value,
@@ -69,9 +72,12 @@ const { messages, status, error, sendMessage, regenerate, stop } = useChat({
   },
   onError(error) {
     let message = error.message
+    // Тело отказа сервера (лимит, длина, доступ) — JSON с полем message: запрос отклонён до сохранения вопроса
+    let rejected = false
     if (typeof message === 'string' && message[0] === '{') {
       try {
         message = JSON.parse(message).message || message
+        rejected = true
       } catch {
         // keep original message on malformed JSON
       }
@@ -83,6 +89,15 @@ const { messages, status, error, sendMessage, regenerate, stop } = useChat({
       color: 'air-primary-alert',
       duration: 0
     })
+
+    // Отклонённый вопрос на сервере не сохранён: «Повторить» ответило бы на прежний вопрос, а поле ввода заблокировано.
+    // Возвращаем текст в поле и снимаем ошибку, чтобы вопрос можно было поправить или отправить позже.
+    const last = messages.value[messages.value.length - 1] as UIMessage | undefined
+    if (rejected && lastTrigger === 'submit-message' && last?.role === 'user') {
+      input.value = last.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+      messages.value = messages.value.slice(0, -1)
+      clearError()
+    }
   }
 })
 

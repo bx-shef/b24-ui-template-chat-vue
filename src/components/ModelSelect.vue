@@ -43,7 +43,8 @@ const modelItems = computed(() => config.value.models.map(item => {
   <B24Modal v-model:open="open" title="Доступ к модели">
     <B24Button icon="i-bx24-outline-key" aria-label="Доступ к модели" color="air-tertiary-no-accent" size="sm" />
     <template #body>
-      <form v-if="config.configured" class="grid gap-3" @submit.prevent="authorize">
+      <p v-if="config.configured && config.publicAccess">Модель подключена на сервере, вводить код не нужно. В демо действуют лимиты: число вопросов в час, длина вопроса и ответа.</p>
+      <form v-else-if="config.configured" class="grid gap-3" @submit.prevent="authorize">
         <label for="access-code">Код доступа к модели</label>
         <B24Input id="access-code" v-model="token" type="password" required />
         <p v-if="message" role="alert">{{ message }}</p>

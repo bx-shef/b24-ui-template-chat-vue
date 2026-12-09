@@ -5,13 +5,14 @@ import { createOpenAI, openai } from '@ai-sdk/openai'
 import { createGateway, type LanguageModel, type ToolSet, type streamText } from 'ai'
 import { HTTPError } from 'nitro'
 import { GATEWAY_MODELS } from '../../shared/utils/models'
+import { publicAccess } from './limits'
 
 function supportsOpenAIReasoning(model: string) {
   return /^o[1-9](?:-|$)|^gpt-[5-9](?:[.-]|$)/.test(model)
 }
 
 function directModels() {
-  const first = process.env.CHAT_MODEL || (process.env.CHAT_PROVIDER === 'deepseek' ? 'deepseek-chat' : 'gpt-4o-mini')
+  const first = process.env.CHAT_MODEL || (process.env.CHAT_PROVIDER === 'deepseek' ? 'deepseek-flash' : 'gpt-4o-mini')
   return [...new Set([first, ...(process.env.CHAT_MODELS || '').split(',').map(model => model.trim()).filter(Boolean)])]
 }
 
@@ -29,7 +30,8 @@ export function providerConfig() {
   ]
   return {
     provider, model: models[0]!.value, models, github, dictation: gateway && github,
-    configured: Boolean((process.env.CHAT_API_KEY || gateway) && process.env.CHAT_OPERATOR_TOKEN)
+    publicAccess: publicAccess(),
+    configured: Boolean((process.env.CHAT_API_KEY || gateway) && (process.env.CHAT_OPERATOR_TOKEN || publicAccess()))
   }
 }
 
@@ -40,9 +42,12 @@ export function verifyOperatorToken(provided: string) {
   return timingSafeEqual(hash(token), hash(provided))
 }
 
+/** Оператор с кодом идёт без лимитов; посетитель открытого демо (CHAT_PUBLIC_ACCESS=1) — в пределах лимитов. */
 export function assertProviderAccess(authorized: boolean) {
   if (!providerConfig().configured) throw new HTTPError({ statusCode: 503, message: 'Администратор ещё не подключил модель на сервере.' })
-  if (!authorized) throw new HTTPError({ statusCode: 403, message: 'Введите код доступа к модели.' })
+  if (authorized) return 'operator' as const
+  if (!publicAccess()) throw new HTTPError({ statusCode: 403, message: 'Введите код доступа к модели.' })
+  return 'visitor' as const
 }
 
 export function chatProvider(requested: string | undefined, reasoning: boolean): {

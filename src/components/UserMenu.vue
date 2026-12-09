@@ -76,7 +76,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   }]
 }], [{
   label: 'Документация',
-  icon: 'i-bx24-outline-knowledge-base',
+  icon: 'i-bx24-crm-book-open',
   to: 'https://b24-ui.bx-shef.by/',
   target: '_blank'
 }, {

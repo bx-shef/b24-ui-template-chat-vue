@@ -1,11 +1,14 @@
 import { defineHandler, HTTPError } from 'nitro'
 import { getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
 import { z } from 'zod'
-import { useUserSession } from '../../../../utils/session'
+import { hasOperatorGrant, useUserSession } from '../../../../utils/session'
+import { peekQuota, publicAccess } from '../../../../utils/limits'
 import { useDrizzle, tables, eq, and, asc, inArray, sql } from '../../../../utils/drizzle'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
+  // Ответ стирается ради повторного запроса к модели: при исчерпанном лимите не стираем его впустую.
+  if (publicAccess() && !hasOperatorGrant(session)) peekQuota(event, session.id)
 
   const { id } = await getValidatedRouterParams(event, z.object({
     id: z.string()

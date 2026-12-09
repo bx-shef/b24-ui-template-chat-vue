@@ -9,6 +9,7 @@ import { assertBodySize, getValidatedRouterParams, readValidatedBody } from 'nit
 import { weatherTool } from '../../../utils/tools/weather'
 import { chartTool } from '../../../utils/tools/chart'
 import { assertProviderAccess, chatProvider } from '../../../utils/provider'
+import { assertChatLength, assertPromptFits, consumeQuota, describeModelError, limits } from '../../../utils/limits'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -27,7 +28,7 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
   }
 
-  assertProviderAccess(hasOperatorGrant(session))
+  const access = assertProviderAccess(hasOperatorGrant(session))
   // Includes base64 expansion of the 4.49 MB shared attachment budget and UTF-8 text.
   assertBodySize(event, 6_300_000)
   const options = z.object({
@@ -41,6 +42,14 @@ export default defineHandler(async (event) => {
   ]).parse)
   const { model, webSearch, reasoning } = input
   const provider = chatProvider(model, reasoning)
+
+  // Посетитель открытого демо: длина вопроса и разговора, затем число запросов на посетителя и на стенд.
+  if (access === 'visitor') {
+    if (input.trigger === 'submit-message') assertPromptFits(input.message.parts)
+    const stored = await db.select({ id: tables.messages.id }).from(tables.messages).where(eq(tables.messages.chatId, id as string))
+    assertChatLength(stored.length)
+    consumeQuota(event, session.id)
+  }
   if (!chat.title) {
     const first = await db.query.messages.findFirst({
       where: (message, { eq }) => eq(message.chatId, chat.id),
@@ -105,11 +114,25 @@ export default defineHandler(async (event) => {
   const abortController = new AbortController()
   event.runtime?.node?.res?.on('close', () => abortController.abort())
 
+  const timeout = AbortSignal.timeout(limits().modelTimeoutMs)
+  let finished = false
   const stream = createUIMessageStream({
+    onError: describeModelError,
     execute: async ({ writer }) => {
+      // Тайм-аут SDK завершает поток частью abort без текста ошибки: сообщаем о нём сами, до остановки потока.
+      const onTimeout = () => {
+        if (finished) return
+        try {
+          writer.write({ type: 'error', errorText: describeModelError(timeout.reason) })
+        } catch {
+          // поток уже закрыт
+        }
+      }
+      timeout.addEventListener('abort', onTimeout, { once: true })
       const result = streamText({
-        abortSignal: abortController.signal,
+        abortSignal: AbortSignal.any([abortController.signal, timeout]),
         model: provider.model,
+        maxOutputTokens: limits().outputTokens,
         instructions: `You are a knowledgeable and helpful AI assistant. ${session.data.user?.username ? `The user's name is ${session.data.user.username}.` : ''} Your goal is to provide clear, accurate, and well-structured responses.
 
 **FORMATTING RULES (CRITICAL):**
@@ -147,11 +170,13 @@ ${webSearchInstructions}**RESPONSE QUALITY:**
 
       writer.merge(toUIMessageStream({
         stream: result.stream,
+        onError: describeModelError,
         sendSources: true,
         sendReasoning: reasoning
       }))
     },
     onEnd: async ({ messages }) => {
+      finished = true
       if (!messages.length) return
       await db.insert(tables.messages).values(messages.map(message => ({
         id: message.id,
