@@ -114,11 +114,23 @@ export default defineHandler(async (event) => {
   const abortController = new AbortController()
   event.runtime?.node?.res?.on('close', () => abortController.abort())
 
+  const timeout = AbortSignal.timeout(limits().modelTimeoutMs)
+  let finished = false
   const stream = createUIMessageStream({
     onError: describeModelError,
     execute: async ({ writer }) => {
+      // Тайм-аут SDK завершает поток частью abort без текста ошибки: сообщаем о нём сами, до остановки потока.
+      const onTimeout = () => {
+        if (finished) return
+        try {
+          writer.write({ type: 'error', errorText: describeModelError(timeout.reason) })
+        } catch {
+          // поток уже закрыт
+        }
+      }
+      timeout.addEventListener('abort', onTimeout, { once: true })
       const result = streamText({
-        abortSignal: AbortSignal.any([abortController.signal, AbortSignal.timeout(120_000)]),
+        abortSignal: AbortSignal.any([abortController.signal, timeout]),
         model: provider.model,
         maxOutputTokens: limits().outputTokens,
         instructions: `You are a knowledgeable and helpful AI assistant. ${session.data.user?.username ? `The user's name is ${session.data.user.username}.` : ''} Your goal is to provide clear, accurate, and well-structured responses.
@@ -164,6 +176,7 @@ ${webSearchInstructions}**RESPONSE QUALITY:**
       }))
     },
     onEnd: async ({ messages }) => {
+      finished = true
       if (!messages.length) return
       await db.insert(tables.messages).values(messages.map(message => ({
         id: message.id,
