@@ -3,12 +3,14 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { $fetch } from 'ofetch'
 import { useChats } from '../composables/useChats'
+import { useModels } from '../composables/useModels'
 import { useCsrf } from '../composables/useCsrf'
 import { useUserSession } from '../composables/useUserSession'
 import Navbar from '../components/Navbar.vue'
 import ChatPrompt from '../components/chat/Prompt.vue'
 
 const { fetchChats } = useChats()
+const { config, fetchProvider } = useModels()
 const { csrf, headerName } = useCsrf()
 const { user } = useUserSession()
 const input = ref('')
@@ -31,6 +33,12 @@ async function createChat(prompt: string) {
   input.value = prompt
   loading.value = true
   try {
+    await fetchProvider()
+    if (!config.value.configured) {
+      toast.add({ description: 'Администратору нужно подключить ИИ-провайдера в настройках Docker.', color: 'air-primary-alert' })
+      return
+    }
+
     const chat = await $fetch('/api/chats', {
       method: 'POST',
       headers: { [headerName]: csrf() },

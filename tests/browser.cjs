@@ -47,6 +47,10 @@ async function verify(browser, width, colorScheme) {
       })
       assert.ok(bounds.right <= width && bounds.hit && !bounds.clipped, JSON.stringify(bounds))
       assert.deepEqual(errors, [])
+      await page.route('**/api/provider', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...(await response.json()), configured: true } })
+      })
       const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/chats')
       await page.touchscreen.tap(bounds.x, bounds.y)
       const response = await created
@@ -61,6 +65,9 @@ async function verify(browser, width, colorScheme) {
     const input = page.locator('textarea').first()
     await input.fill('Помоги составить план встречи')
     assert.equal(await input.inputValue(), 'Помоги составить план встречи')
+    await input.press('Enter')
+    await page.getByText('Администратору нужно подключить ИИ-провайдера в настройках Docker.').first().waitFor()
+    assert.equal(new URL(page.url()).pathname, '/')
     const history = await page.request.get(base + '/api/chats')
     assert.equal(history.status(), 200)
     assert.deepEqual(await history.json(), [])
