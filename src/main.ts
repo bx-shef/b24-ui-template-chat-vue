@@ -18,7 +18,10 @@ const app = createApp(App)
 
 const head = createHead()
 const router = createRouter({
-  routes: [{ path: '/', component: DefaultLayout, children: routes as RouteRecordRaw[] }],
+  routes: [
+    { path: '/', component: DefaultLayout, children: routes as RouteRecordRaw[] },
+    { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('./components/NotFound.vue') }
+  ],
   history: createWebHistory()
 })
 
@@ -29,7 +32,8 @@ app.use(ui)
 router.afterEach(to => {
   const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]') || document.head.appendChild(document.createElement('meta'))
   robots.name = 'robots'
-  robots.content = to.path.startsWith('/chat/') ? 'noindex, nofollow' : 'index, follow'
+  const privateRoute = to.matched.some(record => record.name === '/chat/[id]' || record.name === 'not-found')
+  robots.content = privateRoute ? 'noindex, nofollow' : 'index, follow'
 })
 
 app.mount('#app')
