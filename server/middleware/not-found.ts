@@ -2,7 +2,7 @@ import { defineMiddleware, HTTPResponse } from 'nitro'
 
 export default defineMiddleware(async (event, next) => {
   const { pathname } = new URL(event.req.url)
-  if (pathname === '/' || /^\/chat\/[^/]+\/?$/.test(pathname)) return next()
+  if (pathname === '/' || /^\/chat\/[^/]+\/?$/i.test(pathname)) return next()
 
   const response = await next()
   if (response instanceof HTTPResponse

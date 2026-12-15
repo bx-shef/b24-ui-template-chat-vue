@@ -32,8 +32,8 @@ app.use(ui)
 router.afterEach(to => {
   const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]') || document.head.appendChild(document.createElement('meta'))
   robots.name = 'robots'
-  const missing = to.matched.some(record => record.name === 'not-found')
-  robots.content = missing || to.path.startsWith('/chat/') ? 'noindex, nofollow' : 'index, follow'
+  const privateRoute = to.matched.some(record => record.name === '/chat/[id]' || record.name === 'not-found')
+  robots.content = privateRoute ? 'noindex, nofollow' : 'index, follow'
 })
 
 app.mount('#app')
