@@ -248,6 +248,11 @@ test('DeepSeek передаёт русское размышление и учи�
     const stream = await result.text()
     assert.equal(stream.includes('Нужно сравнить варианты.'), reasoning)
     assert.doesNotMatch(stream, /I should compare the options/)
-    assert.match(stream, /first-model Проверь размышление/)
+    const answer = stream.split('\n')
+      .filter(line => line.startsWith('data: {'))
+      .map(line => JSON.parse(line.slice(6)))
+      .filter(part => part.type === 'text-delta')
+      .map(part => part.delta).join('')
+    assert.equal(answer, 'first-model Проверь размышление')
   }
 })
