@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.113",
+    "@ai-sdk/deepseek": "3.0.93",
     "@ai-sdk/google": "4.0.130",
     "@ai-sdk/openai": "4.0.127",
     "@ai-sdk/vue": "4.0.187",

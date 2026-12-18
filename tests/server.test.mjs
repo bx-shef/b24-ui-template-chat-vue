@@ -234,3 +234,20 @@ test('открытое демо: длина разговора, ключи ад�
   assert.match(text, /"type":"error"/)
   assert.match(text, /Модель не ответила вовремя/)
 })
+
+test('DeepSeek передаёт русское размышление и учитывает выключатель', async t => {
+  const url = await createServerFixture(t, 'deepseek', { token: '', env: { CHAT_PUBLIC_ACCESS: '1' } })
+  const call = browser(url)
+  await call('/api/provider')
+  for (const reasoning of [true, false]) {
+    const created = await call('/api/chats', 'POST', { input: 'Проверь размышление' })
+    assert.equal(created.status, 200)
+    const { id } = await created.json()
+    const result = await call('/api/chats/' + id, 'POST', { model: 'first-model', trigger: 'regenerate-message', reasoning })
+    assert.equal(result.status, 200)
+    const stream = await result.text()
+    assert.equal(stream.includes('Нужно сравнить варианты.'), reasoning)
+    assert.doesNotMatch(stream, /I should compare the options/)
+    assert.match(stream, /first-model Проверь размышление/)
+  }
+})
