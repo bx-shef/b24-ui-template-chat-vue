@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { anthropic } from '@ai-sdk/anthropic'
+import { createDeepSeek } from '@ai-sdk/deepseek'
 import { google } from '@ai-sdk/google'
 import { createOpenAI, openai } from '@ai-sdk/openai'
 import { createGateway, type LanguageModel, type ToolSet, type streamText } from 'ai'
@@ -52,6 +53,7 @@ export function assertProviderAccess(authorized: boolean) {
 
 export function chatProvider(requested: string | undefined, reasoning: boolean): {
   model: LanguageModel
+  deepSeek?: boolean
   webSearch?: ToolSet[string]
   providerOptions?: Parameters<typeof streamText>[0]['providerOptions']
 } {
@@ -60,9 +62,20 @@ export function chatProvider(requested: string | undefined, reasoning: boolean):
   if (!config.models.some(m => m.value === id)) throw new HTTPError({ statusCode: 400, message: 'Модель отсутствует в списке сервера.' })
 
   if (process.env.CHAT_API_KEY && directModels().includes(id)) {
+    if (config.provider === 'deepseek') {
+      const client = createDeepSeek({
+        apiKey: process.env.CHAT_API_KEY,
+        baseURL: process.env.CHAT_BASE_URL
+      })
+      return {
+        model: client(id),
+        deepSeek: true,
+        providerOptions: { deepseek: { thinking: { type: reasoning ? 'enabled' : 'disabled' } } }
+      }
+    }
     const client = createOpenAI({
       apiKey: process.env.CHAT_API_KEY,
-      baseURL: process.env.CHAT_BASE_URL || (config.provider === 'deepseek' ? 'https://api.deepseek.com/v1' : undefined)
+      baseURL: process.env.CHAT_BASE_URL
     })
     return {
       model: config.provider === 'openai' ? client.responses(id) : client.chat(id),

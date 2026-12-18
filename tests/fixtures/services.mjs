@@ -40,6 +40,14 @@ globalThis.fetch = async (input, options) => {
   if (url.hostname === 'provider.test' && url.pathname === '/v1/chat/completions') {
     assert.equal(request.headers.get('authorization'), 'Bearer test-provider-key')
     const body = await request.json()
+    if (!body.stream && body.messages.some(message => JSON.stringify(message.content).includes('I should compare the options.'))) {
+      assert.equal(body.thinking?.type, 'disabled')
+      return Response.json({
+        id: 'translation', created: 1, model: body.model, choices: [{ index: 0, finish_reason: 'stop', message: {
+          role: 'assistant', content: 'Нужно сравнить варианты.'
+        } }]
+      })
+    }
     if (!body.stream) return Response.json({
       id: 'title', created: 1, model: body.model, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Заголовок из модели' } }]
     })
@@ -52,7 +60,11 @@ globalThis.fetch = async (input, options) => {
     const reply = typeof parts === 'string' ? parts : parts.map(part => part.text || part.type).join(' ')
     const chunk = {
       id: 'completion', model: body.model, created: 1, object: 'chat.completion.chunk',
-      choices: [{ index: 0, delta: { role: 'assistant', content: body.model + ' ' + reply }, finish_reason: 'stop' }]
+      choices: [{ index: 0, delta: { role: 'assistant', content: body.model + ' ' + reply,
+        ...(reply.includes('Проверь размышление') && body.thinking?.type === 'enabled'
+          ? { reasoning_content: 'I should compare the options.' }
+          : {})
+      }, finish_reason: 'stop' }]
     }
     return new Response('data: ' + JSON.stringify(chunk) + '\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
   }
