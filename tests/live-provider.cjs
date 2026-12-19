@@ -58,7 +58,16 @@ async function main() {
     for await (const line of lines) {
       if (!line.startsWith('data: {')) continue
       const event = JSON.parse(line.slice(6))
-      assert.notEqual(event.type, 'error', 'Провайдер сообщил об ошибке в потоке.')
+      if (event.type === 'error') {
+        const classifications = [
+          ['Баланс ключа провайдера исчерпан.', 'исчерпан баланс'],
+          ['Провайдер отклонил ключ доступа.', 'провайдер отклонил ключ'],
+          ['Провайдер сейчас перегружен запросами.', 'лимит провайдера'],
+          ['Модель не ответила вовремя.', 'тайм-аут']
+        ]
+        const reason = classifications.find(([prefix]) => typeof event.errorText === 'string' && event.errorText.startsWith(prefix))
+        throw new Error('Ошибка провайдера в потоке: ' + (reason?.[1] ?? 'нераспознанная категория'))
+      }
       if (event.type === 'text-delta') answer += event.delta
       if (event.type === 'finish') finished = true
     }

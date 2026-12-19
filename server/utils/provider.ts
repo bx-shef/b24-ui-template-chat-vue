@@ -62,10 +62,11 @@ export function chatProvider(requested: string | undefined, reasoning: boolean):
   if (!config.models.some(m => m.value === id)) throw new HTTPError({ statusCode: 400, message: 'Модель отсутствует в списке сервера.' })
 
   if (process.env.CHAT_API_KEY && directModels().includes(id)) {
+    const baseURL = process.env.CHAT_BASE_URL?.trim() || undefined
     if (config.provider === 'deepseek') {
       const client = createDeepSeek({
         apiKey: process.env.CHAT_API_KEY,
-        baseURL: process.env.CHAT_BASE_URL
+        baseURL
       })
       return {
         model: client(id),
@@ -75,7 +76,7 @@ export function chatProvider(requested: string | undefined, reasoning: boolean):
     }
     const client = createOpenAI({
       apiKey: process.env.CHAT_API_KEY,
-      baseURL: process.env.CHAT_BASE_URL
+      baseURL
     })
     return {
       model: config.provider === 'openai' ? client.responses(id) : client.chat(id),
