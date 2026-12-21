@@ -1,5 +1,6 @@
 import { HTTPError } from 'nitro'
 import type { HTTPEvent } from 'nitro/h3'
+import { createWriteQuota } from './writeQuota'
 
 function number(name: string, fallback: number) {
   const value = Number(process.env[name])
@@ -43,6 +44,13 @@ function visitorKeys(event: HTTPEvent, sessionId?: string) {
 
 function tooMany(message: string, wait: number) {
   return new HTTPError({ statusCode: 429, message, headers: { 'retry-after': String(Math.max(1, Math.ceil(wait / 1000))) } })
+}
+
+const takeChatCreation = createWriteQuota(40, 600)
+
+export function consumeChatCreationQuota(event: HTTPEvent, sessionId: string | undefined) {
+  const wait = takeChatCreation(visitorKeys(event, sessionId))
+  if (wait) throw tooMany('Лимит создания диалогов исчерпан. Повторите позже.', wait * 1000)
 }
 
 function checkQuota(event: HTTPEvent, sessionId: string | undefined, now: number) {
