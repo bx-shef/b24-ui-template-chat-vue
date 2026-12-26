@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import type { ChatStatus } from 'ai'
 import type { ChatPromptQueueItem } from '@bxshefby/b24ui-nuxt'
+import { useModels } from '../../composables/useModels'
 import ModelSelect from '../ModelSelect.vue'
 import ChatPromptMenu from './PromptMenu.vue'
 import ChatDictateButton from './DictateButton.vue'
@@ -28,6 +29,7 @@ const files = defineModel<File[]>('files')
 // Messages sent during a response wait in a queue where the parent binds `v-model:queue`
 const queue = defineModel<ChatPromptQueueItem[]>('queue')
 
+const { config } = useModels()
 const dictation = ref<'idle' | 'recording' | 'transcribing'>('idle')
 const dictationPreview = ref('')
 const placeholder = computed(() => {
@@ -69,7 +71,7 @@ function appendTranscript(text: string) {
         <ModelSelect />
 
         <ChatDictateButton
-          v-if="canDictate"
+          v-if="config.dictation && canDictate"
           v-model:state="dictation"
           v-model:preview="dictationPreview"
           :disabled="disabled"
