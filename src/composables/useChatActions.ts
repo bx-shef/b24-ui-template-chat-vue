@@ -18,9 +18,8 @@ export function useChatActions() {
   const renameModal = overlay.create(ModalRename)
   const deleteModal = overlay.create(ModalConfirm, {
     props: {
-      title: 'Удалить чат',
-      description: 'Удалить переписку без возможности восстановления?',
-      color: 'air-primary-alert'
+      title: 'Удалить чат?',
+      description: 'Все сообщения в чате будут удалены. Восстановить переписку нельзя.'
     }
   })
 
