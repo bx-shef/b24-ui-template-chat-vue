@@ -24,7 +24,7 @@
     "@comark/vue": "^0.9.2",
     "@iconify-json/lucide": "1.2.158",
     "@iconify-json/simple-icons": "1.2.105",
-    "@iconify/vue": "5.0.5",
+    "@iconify/vue": "5.0.6",
     "@libsql/client": "^0.18.0",
     "@shikijs/langs": "^4.6.0",
     "@tanstack/charts": "^1.5.0",
