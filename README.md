@@ -13,7 +13,7 @@
 Требуется Node.js 24. Для OpenAI или DeepSeek задайте ключ провайдера и отдельный код доступа для пользователей. Код вводят в интерфейсе, нажав кнопку «Доступ к модели» под полем сообщения. Ключ провайдера передаётся только серверному процессу.
 
 ```sh
-git clone https://github.com/bx-shef/b24-ui-template-chat-vue.git
+git clone --branch main https://github.com/bx-shef/b24-ui-template-chat-vue.git
 cd b24-ui-template-chat-vue
 npm ci
 cp .env.example .env
