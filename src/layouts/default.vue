@@ -95,6 +95,7 @@ defineShortcuts({
           :items="[{
             label: 'Новый чат',
             to: '/',
+            exact: true,
             kbds: ['meta', 'o'],
             icon: 'i-bx24-outline-circle-plus'
           }, {

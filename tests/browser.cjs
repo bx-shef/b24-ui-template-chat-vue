@@ -28,6 +28,8 @@ async function verify(browser, width, colorScheme) {
     }
     await visit('/')
     await page.getByRole('button', { name: 'Доступ к модели' }).locator('svg').waitFor()
+    await page.getByRole('button', { name: 'Отправить', exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Диктовка', exact: true }).count(), 0)
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
     assert.ok(await page.title())
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))

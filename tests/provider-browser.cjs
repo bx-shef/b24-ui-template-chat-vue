@@ -75,6 +75,10 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
   await page.locator('textarea').press('Enter')
   await page.getByText('second-model Проба диктовки', { exact: true }).waitFor()
 
+  const current = page.locator('a[aria-current="page"]:visible')
+  await current.first().waitFor()
+  assert.deepEqual(await current.evaluateAll(links => links.map(link => link.pathname)), [new URL(page.url()).pathname])
+
   await page.getByLabel('Параметры сообщения').click()
   const choosing = page.waitForEvent('filechooser')
   await page.getByText('Прикрепить файлы', { exact: true }).click()
