@@ -104,3 +104,53 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
   assert.ok(requests.every(body => !('messages' in body)))
   assert.deepEqual(errors, [])
 })
+
+test('В открытом демо можно продолжить текстом после попытки вставить файл', async t => {
+  const { createServerFixture } = await import('./fixtures/server.mjs')
+  const url = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await page.goto(url)
+  const input = page.locator('textarea').first()
+  await input.fill('Вопрос')
+  await input.press('Enter')
+  await page.getByText('first-model Вопрос', { exact: true }).waitFor()
+  await page.getByLabel('Параметры сообщения', { exact: true }).click()
+  const item = page.getByRole('menuitem', { name: /В демо только текст/ })
+  await item.waitFor()
+  assert.ok(await item.isDisabled())
+  await page.keyboard.press('Escape')
+  await input.fill('Текст без вложения')
+  await input.evaluate(el => {
+    const data = new DataTransfer()
+    data.items.add(new File(['test'], 'demo.png', { type: 'image/png' }))
+    el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data, cancelable: true }))
+    for (const type of ['dragover', 'drop']) {
+      const event = new DragEvent(type, { bubbles: true, dataTransfer: data, cancelable: true })
+      el.dispatchEvent(event)
+      if (!event.defaultPrevented) throw new Error(type + ' could open a file')
+    }
+  })
+  assert.equal(await input.inputValue(), 'Текст без вложения')
+  assert.equal(await page.getByText('demo.png', { exact: true }).count(), 0)
+  await input.press('Enter')
+  await page.getByText('first-model Текст без вложения', { exact: true }).waitFor()
+
+  // The same public server also accepts sessions with an operator grant.
+  const granted = await page.evaluate(async () => {
+    const csrf = document.cookie.split('; ').find(value => value.startsWith('csrf-token=')).split('=')[1]
+    const response = await fetch('/api/operator', {
+      method: 'POST',
+      headers: { 'x-csrf-token': csrf, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'test-access' })
+    })
+    return response.status
+  })
+  assert.equal(granted, 200)
+  await page.reload()
+  await page.getByLabel('Параметры сообщения', { exact: true }).click()
+  const attach = page.getByRole('menuitem', { name: /Прикрепить файлы/ })
+  await attach.waitFor()
+  assert.ok(await attach.isEnabled())
+})

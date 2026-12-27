@@ -5,6 +5,7 @@ import type { DropdownMenuItem } from '@bxshefby/b24ui-nuxt'
 import { useChatSettings } from '../../composables/useChatSettings'
 
 const props = defineProps<{
+  textOnly: boolean
   /** Opens the file picker, the menu offers to add files when it is set. */
   open?: () => void
 }>()
@@ -14,7 +15,8 @@ const { webSearch, reasoning } = useChatSettings()
 
 const items = computed<DropdownMenuItem[][]>(() => [props.open
   ? [{
-      label: 'Прикрепить файлы',
+      label: props.textOnly ? 'В демо только текст' : 'Прикрепить файлы',
+      disabled: props.textOnly,
       icon: 'i-bx24-outline-attach',
       onSelect: () => props.open?.()
     }]

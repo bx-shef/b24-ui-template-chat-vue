@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { ref, computed } from 'vue'
 import type { ChatStatus } from 'ai'
 import type { ChatPromptQueueItem } from '@bxshefby/b24ui-nuxt'
+import { useUserSession } from '../../composables/useUserSession'
 import { useModels } from '../../composables/useModels'
 import ModelSelect from '../ModelSelect.vue'
 import ChatPromptMenu from './PromptMenu.vue'
@@ -30,6 +32,14 @@ const files = defineModel<File[]>('files')
 const queue = defineModel<ChatPromptQueueItem[]>('queue')
 
 const { config } = useModels()
+const { session } = useUserSession()
+const textOnly = computed(() => config.value.publicAccess && !session.value?.operator)
+
+// Without a file model ChatPrompt ignores files, but the browser could still open a dropped file.
+useEventListener(['dragover', 'drop'], (event: DragEvent) => {
+  if (textOnly.value && event.dataTransfer?.types.includes('Files')) event.preventDefault()
+})
+
 const dictation = ref<'idle' | 'recording' | 'transcribing'>('idle')
 const dictationPreview = ref('')
 const placeholder = computed(() => {
@@ -52,8 +62,8 @@ function appendTranscript(text: string) {
 <template>
   <B24ChatPrompt
     v-model="input"
-    v-model:files="files"
     v-model:queue="queue"
+    :files="textOnly ? undefined : files"
     accept="image/*,application/pdf"
     :status="status"
     :error="error"
@@ -61,11 +71,12 @@ function appendTranscript(text: string) {
     :placeholder="placeholder"
     color="air-tertiary-no-accent"
     :b24ui="{ base: ['px-1.5', dictation !== 'idle' && 'placeholder:italic'] }"
+    @update:files="files = $event"
     @submit="emit('submit', $event)"
     @send="emit('send')"
   >
     <template #footer="{ open }">
-      <ChatPromptMenu :open="files ? open : undefined" />
+      <ChatPromptMenu :text-only="textOnly" :open="files ? open : undefined" />
 
       <div class="flex items-center gap-1">
         <ModelSelect />
