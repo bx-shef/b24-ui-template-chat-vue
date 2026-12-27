@@ -1,54 +1,10 @@
 import { defineHandler, HTTPError } from 'nitro'
-import { getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
-import { z } from 'zod'
 import { hasOperatorGrant, useUserSession } from '../../../../utils/session'
 import { peekQuota, publicAccess } from '../../../../utils/limits'
-import { useDrizzle, tables, eq, and, asc, inArray, sql } from '../../../../utils/drizzle'
 
+// Старые клиенты удаляли ответ перед повтором. Не разрешаем потерю истории.
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
-  // Ответ стирается ради повторного запроса к модели: при исчерпанном лимите не стираем его впустую.
   if (publicAccess() && !hasOperatorGrant(session)) peekQuota(event, session.id)
-
-  const { id } = await getValidatedRouterParams(event, z.object({
-    id: z.string()
-  }).parse)
-
-  const { messageId } = await readValidatedBody(event, z.object({
-    messageId: z.string(),
-    type: z.literal('regenerate')
-  }).parse)
-
-  const db = useDrizzle()
-
-  const chat = await db.query.chats.findFirst({
-    where: (chat, { eq }) => and(eq(chat.id, id as string), eq(chat.userId, session.data.user?.id || session.id!))
-  })
-
-  if (!chat) {
-    throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
-  }
-
-  const allMessages = await db.select({ id: tables.messages.id, role: tables.messages.role })
-    .from(tables.messages)
-    .where(eq(tables.messages.chatId, id as string))
-    .orderBy(asc(tables.messages.createdAt), sql`rowid asc`)
-
-  const targetIndex = allMessages.findIndex(m => m.id === messageId)
-  if (targetIndex === -1) {
-    throw new HTTPError({ statusCode: 404, statusMessage: 'Message not found' })
-  }
-
-  const targetRole = allMessages[targetIndex]!.role
-  if (targetRole !== 'assistant') {
-    throw new HTTPError({ statusCode: 400, statusMessage: 'Can only regenerate assistant messages' })
-  }
-
-  const idsToDelete = allMessages.slice(targetIndex).map(m => m.id)
-
-  if (idsToDelete.length > 0) {
-    await db.delete(tables.messages).where(inArray(tables.messages.id, idsToDelete))
-  }
-
-  return { success: true }
+  throw new HTTPError({ statusCode: 409, message: 'Обновите страницу и повторите запрос.' })
 })
