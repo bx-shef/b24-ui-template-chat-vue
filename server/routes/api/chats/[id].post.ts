@@ -39,10 +39,22 @@ export default defineHandler(async (event) => {
   })
   const input = await readValidatedBody(event, z.discriminatedUnion('trigger', [
     options.extend({ trigger: z.literal('submit-message'), edit: z.boolean().optional(), message: userMessageSchema }).strict(),
-    options.extend({ trigger: z.literal('regenerate-message') }).strict()
+    options.extend({ trigger: z.literal('regenerate-message'), retry: z.object({ answer: z.string(), last: z.string() }).optional() }).strict()
   ]).parse)
   const { model, webSearch, reasoning } = input
   const provider = chatProvider(model, reasoning)
+
+  const retry = input.trigger === 'regenerate-message' ? input.retry : undefined
+  // Сравниваем и содержимое: при обновлении вопроса его id сохраняется.
+  const revision = { id: tables.messages.id, role: tables.messages.role, parts: sql<string>`${tables.messages.parts}` }
+  const snapshot = retry
+    ? await db.select(revision).from(tables.messages)
+        .where(eq(tables.messages.chatId, chat.id)).orderBy(asc(tables.messages.createdAt), sql`rowid`)
+    : []
+  const cut = snapshot.findIndex(row => row.id === retry?.answer && row.role === 'assistant')
+  if (retry && (cut < 1 || snapshot[cut - 1]?.role !== 'user' || snapshot[snapshot.length - 1]?.id !== retry.last)) {
+    throw new HTTPError({ statusCode: 409, message: 'Переписка изменилась. Обновите страницу.' })
+  }
 
   // Посетитель открытого демо: длина вопроса и разговора, затем число запросов на посетителя и на стенд.
   if (access === 'visitor') {
@@ -69,7 +81,7 @@ export default defineHandler(async (event) => {
     })
   } else if (access === 'visitor') {
     const stored = await db.select({ id: tables.messages.id }).from(tables.messages).where(eq(tables.messages.chatId, id as string))
-    assertChatLength(stored.length)
+    assertChatLength(retry ? cut : stored.length)
     consumeQuota(event, session.id)
   }
 
@@ -117,7 +129,8 @@ export default defineHandler(async (event) => {
   // Web search is a provider-defined tool, each provider has its own
   const history = await db.query.messages.findMany({
     where: (message, { eq }) => eq(message.chatId, chat.id),
-    orderBy: (message, { asc }) => asc(message.createdAt)
+    orderBy: () => [asc(tables.messages.createdAt), sql`rowid`],
+    limit: retry ? cut : undefined
   })
   const storedMessages = history.map(row => ({
     id: row.id, role: row.role, parts: row.parts as UIMessage['parts']
@@ -137,8 +150,13 @@ export default defineHandler(async (event) => {
 
   const timeout = AbortSignal.timeout(limits().modelTimeoutMs)
   let finished = false
+  let replaced = false
+  let failed = false
   const stream = createUIMessageStream({
-    onError: describeModelError,
+    onError: error => {
+      failed = true
+      return describeModelError(error)
+    },
     execute: async ({ writer }) => {
       // Тайм-аут SDK завершает поток частью abort без текста ошибки: сообщаем о нём сами, до остановки потока.
       const onTimeout = () => {
@@ -203,8 +221,30 @@ ${webSearchInstructions}`,
           }))
         : output)
     },
-    onEnd: async ({ messages }) => {
+    onEnd: async ({ messages, responseMessage, finishReason, isAborted, isCancelled }) => {
       finished = true
+      if (retry) {
+        const cancelled = () => abortController.signal.aborted || timeout.aborted
+        if (failed || isAborted || isCancelled || cancelled() || finishReason !== 'stop'
+          || !responseMessage.parts.some(part => part.type === 'text' && part.text.trim())) return
+
+        // Не держим транзакцию во время генерации. Не затираем изменения другой вкладки.
+        replaced = await db.transaction(async tx => {
+          const current = await tx.select(revision).from(tables.messages)
+            .where(eq(tables.messages.chatId, chat.id)).orderBy(asc(tables.messages.createdAt), sql`rowid`)
+          if (cancelled() || current.length !== snapshot.length || current.some((row, i) => {
+            const previous = snapshot[i]
+            return !previous || row.id !== previous.id || row.role !== previous.role || row.parts !== previous.parts
+          })) return false
+          await tx.delete(tables.messages).where(inArray(tables.messages.id, snapshot.slice(cut).map(row => row.id)))
+          await tx.insert(tables.messages).values({
+            id: responseMessage.id, chatId: chat.id, role: 'assistant', parts: responseMessage.parts
+          })
+          if (cancelled()) tx.rollback()
+          return true
+        })
+        return
+      }
       if (!messages.length) return
       await db.insert(tables.messages).values(messages.map(message => ({
         id: message.id,
@@ -216,6 +256,11 @@ ${webSearchInstructions}`,
   })
 
   return createUIMessageStreamResponse({
-    stream
+    stream: retry ? stream.pipeThrough(new TransformStream({
+      flush(controller) {
+        if (replaced) controller.enqueue({ type: 'data-replaced', data: retry.answer, transient: true })
+        else controller.enqueue({ type: 'error', errorText: 'Ответ не заменён. Обновите переписку и повторите запрос.' })
+      }
+    })) : stream
   })
 })
