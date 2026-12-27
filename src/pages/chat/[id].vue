@@ -151,7 +151,7 @@ async function send(text: string, attached: File[] = []) {
 
 async function retryAnswer() {
   if (status.value === 'submitted' || status.value === 'streaming' || pendingRetry || pendingEdit) return
-  const last = messages.value.at(-1)
+  const last = messages.value[messages.value.length - 1]
   if (!last) return
   // A transport error can occur before the server has stored this question.
   // Reuse its ID and parts instead of regenerating the previous exchange.
