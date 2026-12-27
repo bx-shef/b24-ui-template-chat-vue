@@ -80,6 +80,13 @@ const { messages, status, error, sendMessage, regenerate, stop, clearError } = u
 // AI SDK устанавливает статус error только после вызова onError.
 // В этот момент clearError уже может вернуть поле в состояние ready.
 let queuePaused = false
+const failure = ref<{ description: string, restore: string, retry: 'draft' | 'answer' | null }>()
+function restoreQuestion() {
+  if (!failure.value?.restore) return
+  input.value = [input.value, failure.value.restore].filter(Boolean).join('\n')
+  failure.value = undefined
+}
+
 watch(error, (cause) => {
   if (!cause) return
   const http = APICallError.isInstance(cause) ? cause : undefined
@@ -95,6 +102,7 @@ watch(error, (cause) => {
 
   const last = messages.value[messages.value.length - 1]
   let restore = ''
+  let retry: 'draft' | 'answer' | null = pendingRetry || pendingEdit ? null : 'answer'
   if (pendingEdit && http) {
     messages.value = pendingEdit.history
     editDraft.value = pendingEdit.text
@@ -106,22 +114,20 @@ watch(error, (cause) => {
     && lastTrigger === 'submit-message' && last?.role === 'user') {
     const text = last.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
     if (input.value || files.value.length) restore = text
-    else input.value = text
+    else {
+      input.value = text
+      retry = 'draft'
+    }
     messages.value = messages.value.slice(0, -1)
     queuePaused = true
     clearError()
   }
 
-  toast.add({
-    description,
-    icon: 'i-bx24-outline-alert',
-    color: 'air-primary-alert',
-    duration: 0,
-    actions: restore ? [{
-      label: 'Добавить отклонённый вопрос в поле',
-      onClick: () => { input.value = [input.value, restore].filter(Boolean).join('\n') }
-    }] : undefined
-  })
+  failure.value = {
+    description: /[а-яё]/i.test(description) ? description : 'Не удалось получить ответ. Попробуйте ещё раз.',
+    restore,
+    retry: restore ? null : retry
+  }
 })
 
 const files = ref<File[]>([])
@@ -143,8 +149,21 @@ async function send(text: string, attached: File[] = []) {
   }
 }
 
-async function handleSubmit(e: Event) {
-  e.preventDefault()
+async function retryAnswer() {
+  if (status.value === 'submitted' || status.value === 'streaming' || pendingRetry || pendingEdit) return
+  const last = messages.value.at(-1)
+  if (!last) return
+  // A transport error can occur before the server has stored this question.
+  // Reuse its ID and parts instead of regenerating the previous exchange.
+  if (lastTrigger === 'submit-message' && last.role === 'user') {
+    await sendMessage({ messageId: last.id, parts: last.parts })
+  } else {
+    await regenerate()
+  }
+}
+
+async function handleSubmit(e?: Event) {
+  e?.preventDefault()
 
   const text = input.value
   const submitted = files.value
@@ -160,7 +179,7 @@ async function handleSubmit(e: Event) {
   } catch (cause) {
     input.value = text
     files.value = submitted
-    toast.add({ description: cause instanceof Error ? cause.message : 'Не удалось прочитать вложения', color: 'air-primary-alert' })
+    failure.value = { description: cause instanceof Error ? cause.message : 'Не удалось прочитать вложения', restore: '', retry: 'draft' }
   }
 }
 
@@ -187,6 +206,7 @@ async function sendNext() {
 }
 
 watch(status, (value) => {
+  if (value === 'submitted' || value === 'streaming') failure.value = undefined
   if (value === 'ready' && !queuePaused) {
     sendNext()
   }
@@ -378,6 +398,17 @@ onMounted(() => {
             v-if="isOwner"
             #footer
           >
+            <div v-if="failure" role="alert" class="flex flex-wrap items-center gap-2 rounded-lg bg-default p-3 text-sm text-highlighted">
+              <span class="min-w-0 break-words">{{ failure.description }}</span>
+              <B24Button v-if="failure.restore" label="Добавить отклонённый вопрос в поле" @click="restoreQuestion" />
+              <B24Button
+                v-else-if="failure.retry === 'draft'"
+                label="Повторить"
+                :disabled="sending || (!input.trim() && !files.length)"
+                @click="handleSubmit()"
+              />
+              <B24Button v-else-if="failure.retry === 'answer'" label="Повторить" @click="retryAnswer" />
+            </div>
             <ChatPrompt
               v-model="input"
               v-model:files="files"
@@ -388,7 +419,7 @@ onMounted(() => {
               @submit="handleSubmit"
               @send="onSend"
               @stop="stop()"
-              @reload="regenerate()"
+              @reload="retryAnswer"
             />
           </template>
         </B24ChatMessages>

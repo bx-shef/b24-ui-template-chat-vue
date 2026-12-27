@@ -22,7 +22,8 @@ function submit() {
     title="Переименовать чат"
     description="Введите новое название."
     :b24ui="{
-      footer: 'flex-row-reverse justify-start'
+      description: 'mt-2',
+      footer: 'flex-col sm:flex-row sm:justify-start'
     }"
     :close="false"
   >
@@ -40,7 +41,7 @@ function submit() {
 
     <template #footer>
       <B24Button
-        label="Сохранить"
+        label="Сохранить" color="air-primary"
         :disabled="!trimmed"
         @click="submit"
       />

@@ -54,7 +54,17 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
   })
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(url)
+  const draft = page.locator('textarea').first()
+  await draft.fill('Черновик без доступа')
+  await draft.press('Enter')
+  await page.getByText('Введите код в окне «Доступ к модели».').waitFor()
+  assert.deepEqual(await (await page.request.get(url + '/api/chats')).json(), [])
+  assert.equal(await draft.inputValue(), 'Черновик без доступа')
+  await draft.fill('')
   await page.getByRole('button', { name: 'Доступ к модели' }).click()
+  await page.getByLabel('Код доступа к модели').fill('invalid-code')
+  await page.getByRole('button', { name: 'Подключиться' }).click()
+  await page.getByText('Не удалось подтвердить код доступа.').waitFor()
   await page.getByLabel('Код доступа к модели').fill('test-access')
   await page.getByRole('button', { name: 'Подключиться' }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
@@ -155,7 +165,7 @@ test('В открытом демо можно продолжить тексто�
   assert.ok(await attach.isEnabled())
 })
 
-test('После HTTP 413 можно исправить вопрос и отправить его один раз', async t => {
+test('После 413 и 503 повтор сохраняет исправленный вопрос и его идентификатор', async t => {
   const { createServerFixture } = await import('./fixtures/server.mjs')
   const origin = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
 
@@ -183,10 +193,23 @@ test('После HTTP 413 можно исправить вопрос и отпр
     const field = document.querySelector('textarea')
     return field?.value === text && !field.disabled
   }, long)
+  const retryDraft = page.getByRole('alert').getByRole('button', { name: 'Повторить', exact: true })
+  await retryDraft.waitFor()
   await input.fill('Короткий вопрос')
-  await input.press('Enter')
+  const endpoint = new URL(page.url()).pathname.replace('/chat/', '/api/chats/')
+  let attempted
+  await page.route('**' + endpoint, route => {
+    attempted = route.request().postDataJSON().message
+    return route.fulfill({ status: 503, json: { message: 'Временный сбой' } })
+  }, { times: 1 })
+  await retryDraft.click()
+  await page.getByText('Временный сбой').waitFor()
+  const accepted = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith(endpoint))
+  await retryDraft.click()
+  assert.deepEqual((await accepted).postDataJSON().message, attempted)
+  await retryDraft.waitFor({ state: 'hidden' })
   await page.getByText('first-model Короткий вопрос', { exact: true }).first().waitFor()
-  assert.deepEqual(submissions, ['submit-message', 'submit-message'])
+  assert.deepEqual(submissions, ['submit-message', 'submit-message', 'submit-message'])
   await page.reload()
   await page.getByText('Короткий вопрос', { exact: true }).waitFor()
   assert.equal(await page.getByText(long, { exact: true }).count(), 0)

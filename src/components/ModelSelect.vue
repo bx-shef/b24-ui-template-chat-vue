@@ -35,19 +35,20 @@ const modelItems = computed(() => config.value.models.map(item => {
     v-model="model"
     :items="modelItems"
     :icon="modelItems.find(item => item.value === model)?.icon"
+    :b24ui="{ item: 'rounded-md data-highlighted:bg-elevated', viewport: 'p-1' }"
     value-key="value"
     size="sm"
     aria-label="Выбрать модель"
     color="air-tertiary-no-accent"
   />
-  <B24Modal v-model:open="open" title="Доступ к модели">
+  <B24Modal v-model:open="open" :b24ui="{ body: 'pb-6' }" title="Доступ к модели">
     <B24Button icon="i-bx24-outline-key" aria-label="Доступ к модели" color="air-tertiary-no-accent" size="sm" />
     <template #body>
       <p v-if="config.configured && config.publicAccess">Модель подключена на сервере, вводить код не нужно. В демо действуют лимиты: число вопросов в час, длина вопроса и ответа.</p>
       <form v-else-if="config.configured" class="grid gap-3" @submit.prevent="authorize">
         <label for="access-code">Код доступа к модели</label>
         <B24Input id="access-code" v-model="token" type="password" required />
-        <p v-if="message" role="alert">{{ message }}</p>
+        <p v-if="message" role="alert" class="font-medium text-[#af1931] dark:text-[#ffadb9]">{{ message }}</p>
         <B24Button type="submit" label="Подключиться" color="air-primary" />
       </form>
       <p v-else>Модель подключает администратор в настройках Docker.</p>
