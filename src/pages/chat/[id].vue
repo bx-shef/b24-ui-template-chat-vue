@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { $fetch } from 'ofetch'
 import { useChat } from '@ai-sdk/vue'
-import { DefaultChatTransport } from 'ai'
+import { APICallError, DefaultChatTransport } from 'ai'
 import { toFileUIParts } from '@bxshefby/b24ui-nuxt/utils/ai'
 import type { UIMessage } from 'ai'
 import type { ChatPromptQueueItem } from '@bxshefby/b24ui-nuxt'
@@ -69,36 +69,47 @@ const { messages, status, error, sendMessage, regenerate, stop, clearError } = u
     if (dataPart.type === 'data-chat-title') {
       fetchChats()
     }
-  },
-  onError(error) {
-    let message = error.message
-    // Тело отказа сервера (лимит, длина, доступ) — JSON с полем message: запрос отклонён до сохранения вопроса
-    let rejected = false
-    if (typeof message === 'string' && message[0] === '{') {
-      try {
-        message = JSON.parse(message).message || message
-        rejected = true
-      } catch {
-        // keep original message on malformed JSON
-      }
-    }
+  }
+})
 
-    toast.add({
-      description: message,
-      icon: 'i-bx24-outline-alert',
-      color: 'air-primary-alert',
-      duration: 0
-    })
-
-    // Отклонённый вопрос на сервере не сохранён: «Повторить» ответило бы на прежний вопрос, а поле ввода заблокировано.
-    // Возвращаем текст в поле и снимаем ошибку, чтобы вопрос можно было поправить или отправить позже.
-    const last = messages.value[messages.value.length - 1] as UIMessage | undefined
-    if (rejected && lastTrigger === 'submit-message' && last?.role === 'user') {
-      input.value = last.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
-      messages.value = messages.value.slice(0, -1)
-      clearError()
+// AI SDK устанавливает статус error только после вызова onError.
+// В этот момент clearError уже может вернуть поле в состояние ready.
+let queuePaused = false
+watch(error, (cause) => {
+  if (!cause) return
+  const http = APICallError.isInstance(cause) ? cause : undefined
+  let description = cause.message
+  if (http?.responseBody) {
+    try {
+      const body = JSON.parse(http.responseBody)
+      if (typeof body?.message === 'string') description = body.message
+    } catch {
+      // Ответ прокси может быть обычным текстом.
     }
   }
+
+  const last = messages.value[messages.value.length - 1]
+  let restore = ''
+  if (http?.statusCode && http.statusCode >= 400 && http.statusCode < 500
+    && lastTrigger === 'submit-message' && last?.role === 'user') {
+    const text = last.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+    if (input.value || files.value.length) restore = text
+    else input.value = text
+    messages.value = messages.value.slice(0, -1)
+    queuePaused = true
+    clearError()
+  }
+
+  toast.add({
+    description,
+    icon: 'i-bx24-outline-alert',
+    color: 'air-primary-alert',
+    duration: 0,
+    actions: restore ? [{
+      label: 'Добавить отклонённый вопрос в поле',
+      onClick: () => { input.value = [input.value, restore].filter(Boolean).join('\n') }
+    }] : undefined
+  })
 })
 
 const files = ref<File[]>([])
@@ -132,6 +143,7 @@ async function handleSubmit(e: Event) {
   files.value = []
 
   try {
+    queuePaused = false
     await send(text, submitted)
   } catch (cause) {
     input.value = text
@@ -163,7 +175,7 @@ async function sendNext() {
 }
 
 watch(status, (value) => {
-  if (value === 'ready') {
+  if (value === 'ready' && !queuePaused) {
     sendNext()
   }
 })
@@ -173,6 +185,7 @@ function onSend() {
   if (status.value === 'submitted' || status.value === 'streaming') {
     stop()
   } else {
+    queuePaused = false
     sendNext()
   }
 }
