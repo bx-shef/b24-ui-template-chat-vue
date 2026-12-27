@@ -154,3 +154,40 @@ test('В открытом демо можно продолжить тексто�
   await attach.waitFor()
   assert.ok(await attach.isEnabled())
 })
+
+test('После HTTP 413 можно исправить вопрос и отправить его один раз', async t => {
+  const { createServerFixture } = await import('./fixtures/server.mjs')
+  const origin = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await page.goto(origin)
+  const input = page.locator('textarea').first()
+  await input.fill('Первый вопрос')
+  await input.press('Enter')
+  await page.getByText('first-model Первый вопрос', { exact: true }).first().waitFor()
+
+  const long = 'я'.repeat(2001)
+  const submissions = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith(new URL(page.url()).pathname.replace('/chat/', '/api/chats/'))) {
+      submissions.push(request.postDataJSON().trigger)
+    }
+  })
+  const rejected = page.waitForResponse(response => response.status() === 413)
+  await input.fill(long)
+  await input.press('Enter')
+  await rejected
+  await page.waitForFunction(text => {
+    const field = document.querySelector('textarea')
+    return field?.value === text && !field.disabled
+  }, long)
+  await input.fill('Короткий вопрос')
+  await input.press('Enter')
+  await page.getByText('first-model Короткий вопрос', { exact: true }).first().waitFor()
+  assert.deepEqual(submissions, ['submit-message', 'submit-message'])
+  await page.reload()
+  await page.getByText('Короткий вопрос', { exact: true }).waitFor()
+  assert.equal(await page.getByText(long, { exact: true }).count(), 0)
+})
