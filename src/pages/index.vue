@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { $fetch } from 'ofetch'
 import { useChats } from '../composables/useChats'
@@ -12,10 +12,13 @@ import ChatPrompt from '../components/chat/Prompt.vue'
 const { fetchChats } = useChats()
 const { config, fetchProvider } = useModels()
 const { csrf, headerName } = useCsrf()
-const { user } = useUserSession()
+const { user, session } = useUserSession()
 const input = ref('')
 const loading = ref(false)
-const toast = useToast()
+const sendError = ref('')
+watch(() => session.value?.operator, (allowed) => {
+  if (allowed) sendError.value = ''
+})
 const router = useRouter()
 
 const greeting = computed(() => {
@@ -30,12 +33,19 @@ const greeting = computed(() => {
 })
 
 async function createChat(prompt: string) {
+  if (loading.value) return
+  sendError.value = ''
   input.value = prompt
   loading.value = true
   try {
     await fetchProvider()
     if (!config.value.configured) {
-      toast.add({ description: 'Администратору нужно подключить ИИ-провайдера в настройках Docker.', color: 'air-primary-alert' })
+      sendError.value = 'Администратору нужно подключить ИИ-провайдера в настройках Docker.'
+      return
+    }
+
+    if (!config.value.publicAccess && !session.value?.operator) {
+      sendError.value = 'Введите код в окне «Доступ к модели».'
       return
     }
 
@@ -50,7 +60,7 @@ async function createChat(prompt: string) {
   } catch (error) {
     // Текст отказа сервера (длина) полезнее общей фразы: повтор того же запроса не поможет
     const reason = (error as { data?: { message?: string } }).data?.message
-    toast.add({ description: reason || 'Не удалось создать чат. Повторите отправку.', color: 'air-primary-alert' })
+    sendError.value = reason || 'Не удалось создать чат. Попробуйте ещё раз.'
   } finally {
     loading.value = false
   }
@@ -108,6 +118,10 @@ const quickChats = [
           {{ greeting }}
         </h1>
 
+        <p v-if="!config.configured" role="status" class="text-sm text-highlighted">
+          Модель не подключена. Отправка станет доступна после настройки сервера.
+        </p>
+
         <ChatPrompt
           v-model="input"
           :disabled="loading"
@@ -115,14 +129,19 @@ const quickChats = [
           @submit="onSubmit"
         />
 
-        <div class="flex flex-wrap gap-2">
+        <div v-if="sendError" role="alert" class="flex flex-wrap items-center gap-2 text-sm text-highlighted">
+          <span class="break-words">{{ sendError }}</span>
+          <B24Button label="Повторить" :disabled="loading || !input.trim()" @click="createChat(input)" />
+        </div>
+
+        <div class="chat-suggestions flex flex-wrap gap-2">
           <B24Button
             v-for="quickChat in quickChats"
             :key="quickChat.label"
             :icon="quickChat.icon"
             :label="quickChat.label"
             size="sm"
-            color="air-tertiary-no-accent"
+            color="air-secondary-no-accent"
             :b24ui="{
               base: 'h-auto',
               baseLine: 'min-h-(--ui-btn-height) h-auto py-1',

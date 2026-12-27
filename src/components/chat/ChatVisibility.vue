@@ -90,6 +90,7 @@ function copyLink() {
 
 <template>
   <B24Modal
+    :b24ui="{ body: 'pb-6', description: 'mt-2' }"
     :title="isShared ? 'Чат доступен по ссылке' : 'Поделиться чатом'"
     :description="isShared ? 'Любой человек со ссылкой может прочитать чат.' : 'Только вы можете прочитать чат.'"
     close

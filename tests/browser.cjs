@@ -51,7 +51,7 @@ async function verify(browser, width, colorScheme) {
       assert.deepEqual(errors, [])
       await page.route('**/api/provider', async (route) => {
         const response = await route.fetch()
-        await route.fulfill({ response, json: { ...(await response.json()), configured: true } })
+        await route.fulfill({ response, json: { ...(await response.json()), configured: true, publicAccess: true } })
       })
       const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/chats')
       await page.touchscreen.tap(bounds.x, bounds.y)
@@ -65,6 +65,7 @@ async function verify(browser, width, colorScheme) {
     await page.keyboard.press('Tab')
     assert.ok(await page.evaluate(() => document.activeElement !== document.body))
     const input = page.locator('textarea').first()
+    await page.getByText(/Модель не подключена\. Отправка/).waitFor()
     await input.fill('Помоги составить план встречи')
     assert.equal(await input.inputValue(), 'Помоги составить план встречи')
     await input.press('Enter')
