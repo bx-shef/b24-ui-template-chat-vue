@@ -3,7 +3,7 @@ import type { UIMessage } from 'ai'
 import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateText, isStepCount, smoothStream, streamText, toUIMessageStream } from 'ai'
 import { z } from 'zod'
 import { hasOperatorGrant, useUserSession } from '../../../utils/session'
-import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
+import { useDrizzle, tables, eq, and, asc, sql, inArray } from '../../../utils/drizzle'
 import { userMessageSchema } from '../../../utils/messages'
 import { defineHandler, HTTPError } from 'nitro'
 import { assertBodySize, getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
@@ -38,7 +38,7 @@ export default defineHandler(async (event) => {
     reasoning: z.boolean().default(true)
   })
   const input = await readValidatedBody(event, z.discriminatedUnion('trigger', [
-    options.extend({ trigger: z.literal('submit-message'), message: userMessageSchema }).strict(),
+    options.extend({ trigger: z.literal('submit-message'), edit: z.boolean().optional(), message: userMessageSchema }).strict(),
     options.extend({ trigger: z.literal('regenerate-message') }).strict()
   ]).parse)
   const { model, webSearch, reasoning } = input
@@ -47,10 +47,32 @@ export default defineHandler(async (event) => {
   // Посетитель открытого демо: длина вопроса и разговора, затем число запросов на посетителя и на стенд.
   if (access === 'visitor') {
     if (input.trigger === 'submit-message') assertPromptFits(input.message.parts)
+  }
+
+  if (input.trigger === 'submit-message' && input.edit) {
+    const { id: messageId, parts } = input.message
+    // Проверяем правку по сохранённой истории и заменяем её продолжение атомарно.
+    await db.transaction(async tx => {
+      const rows = await tx.select({ id: tables.messages.id, role: tables.messages.role })
+        .from(tables.messages)
+        .where(eq(tables.messages.chatId, chat.id))
+        .orderBy(asc(tables.messages.createdAt), sql`rowid`)
+      const index = rows.findIndex(row => row.id === messageId && row.role === 'user')
+      if (index < 0 || !messageId) throw new HTTPError({ statusCode: 404, statusMessage: 'Question not found' })
+      if (access === 'visitor') {
+        assertChatLength(index + 1)
+        consumeQuota(event, session.id)
+      }
+      await tx.update(tables.messages).set({ parts }).where(eq(tables.messages.id, messageId))
+      const tail = rows.slice(index + 1).map(row => row.id)
+      if (tail.length) await tx.delete(tables.messages).where(inArray(tables.messages.id, tail))
+    })
+  } else if (access === 'visitor') {
     const stored = await db.select({ id: tables.messages.id }).from(tables.messages).where(eq(tables.messages.chatId, id as string))
     assertChatLength(stored.length)
     consumeQuota(event, session.id)
   }
+
   if (!chat.title) {
     const first = await db.query.messages.findFirst({
       where: (message, { eq }) => eq(message.chatId, chat.id),
@@ -72,7 +94,7 @@ export default defineHandler(async (event) => {
     await db.update(tables.chats).set({ title }).where(eq(tables.chats.id, id as string))
   }
 
-  if (input.trigger === 'submit-message') {
+  if (input.trigger === 'submit-message' && !input.edit) {
     const { id: messageId, parts } = input.message
 
     const [saved] = await db.insert(tables.messages).values({
