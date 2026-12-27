@@ -50,6 +50,8 @@ const input = ref('')
 
 // Последний вид запроса: отказ сервера до сохранения нового вопроса нужно отличать от сбоя повтора
 let lastTrigger = ''
+let pendingEdit: { history: typeof messages.value, id: string, text: string } | undefined
+const editDraft = ref<string>()
 
 const { messages, status, error, sendMessage, regenerate, stop, clearError } = useChat({
   id: data?.id,
@@ -57,7 +59,8 @@ const { messages, status, error, sendMessage, regenerate, stop, clearError } = u
   transport: new DefaultChatTransport({
     api: `/api/chats/${data?.id}`,
     headers: { [headerName]: csrf() },
-    prepareSendMessagesRequest: ({ messages, trigger }) => ({ body: {
+    prepareSendMessagesRequest: ({ body, messages, trigger }) => ({ body: {
+      ...body,
       trigger: (lastTrigger = trigger),
       ...(trigger === 'submit-message' && { message: messages[messages.length - 1] }),
       model: model.value,
@@ -90,7 +93,14 @@ watch(error, (cause) => {
 
   const last = messages.value[messages.value.length - 1]
   let restore = ''
-  if (http?.statusCode && http.statusCode >= 400 && http.statusCode < 500
+  if (pendingEdit && http) {
+    messages.value = pendingEdit.history
+    editDraft.value = pendingEdit.text
+    editingMessageId.value = pendingEdit.id
+    pendingEdit = undefined
+    queuePaused = true
+    clearError()
+  } else if (http?.statusCode && http.statusCode >= 400 && http.statusCode < 500
     && lastTrigger === 'submit-message' && last?.role === 'user') {
     const text = last.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
     if (input.value || files.value.length) restore = text
@@ -195,6 +205,7 @@ const editingMessageId = ref<string | null>(null)
 function startEdit(message: UIMessage) {
   if (editingMessageId.value) return
 
+  editDraft.value = undefined
   editingMessageId.value = message.id
 }
 
@@ -203,23 +214,15 @@ function cancelEdit() {
 }
 
 async function saveEdit(message: UIMessage, text: string) {
-  try {
-    await $fetch(`/api/chats/messages/${data!.id}`, {
-      method: 'DELETE',
-      headers: { [headerName]: csrf() },
-      body: { messageId: message.id, type: 'edit' }
-    })
-  } catch {
-    toast.add({
-      description: 'Не удалось изменить сообщение',
-      icon: 'i-bx24-outline-alert',
-      color: 'air-primary-alert'
-    })
-    return
-  }
-
+  if (status.value === 'submitted' || status.value === 'streaming' || pendingEdit) return
+  if (status.value === 'error') clearError()
+  pendingEdit = { history: messages.value.slice(), id: message.id, text }
   editingMessageId.value = null
-  sendMessage({ text, messageId: message.id })
+  try {
+    await sendMessage({ text, messageId: message.id }, { body: { edit: true } })
+  } finally {
+    pendingEdit = undefined
+  }
 }
 
 async function regenerateMessage(message: UIMessage) {
@@ -344,6 +347,8 @@ onMounted(() => {
               :message="message"
               :streaming="streaming"
               :editing="isOwner && editingMessageId === message.id"
+              :edit-draft="editingMessageId === message.id ? editDraft : undefined"
+              :edit-busy="status === 'submitted' || status === 'streaming'"
               @save="saveEdit"
               @cancel-edit="cancelEdit"
             />
