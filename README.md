@@ -66,6 +66,31 @@ node --env-file=.env .output/server/index.mjs
 
 [Мобильный экран](screenshots/mobile.png) · [Переписка на компьютере](screenshots/conversation-desktop.png) · [Переписка на телефоне](screenshots/conversation-mobile.png)
 
+## Деплой в Битрикс24 Вайбкод
+
+Для шаблона `chat-vue` используйте профиль `catalog`. Добавьте его в корневой `vibecode.json`, сохранив другие профили, и закоммитьте файл. GitHub Action читает конфигурацию из HEAD.
+
+```json
+{
+  "catalog": {
+    "runtime": "node24",
+    "directory": ".output",
+    "start": "node server/index.mjs",
+    "healthPath": "/"
+  }
+}
+```
+
+На Linux с Node.js 24 выполните `npm ci` и `npm run build`. В корень архива попадает содержимое `.output`. Из корня архива сервер запускается командой `node server/index.mjs` на порту 3000.
+
+[Скопируйте workflow из Starter](https://github.com/bx-shef/b24-ui-template-starter/blob/343b5c5d4dae949ec00beeef75dd35ca901beb8b/docs/VIBECODE.md#пример-workflow-для-каталога). Сначала проверьте упаковку с выключенным `deploy`. Для отправки в приватное приложение Galaxy укажите VIBE_SERVER_ID и передайте VIBE_API_KEY и полный VIBE_ENV_JSON только защищённому шагу публикации. При обновлении укажите версию снимка в `base`.
+
+Настройте на сервере `CHAT_PROVIDER`, `CHAT_API_KEY`, `CHAT_MODEL`, `CHAT_DATA_DIR`, `SESSION_SECRET`. Для каталога данных требуется постоянное хранилище с правом записи. Храните ключи в секретах приложения, исключите их из клиентской сборки и логов.
+
+После публикации проверьте `/`. Оставьте npm postbuild включённым. Он переносит миграции в `.output`. Убедитесь, что `/api/provider` возвращает JSON. Публикация одного `dist` лишит чат API. С настроенным провайдером отправьте вопрос и проверьте потоковый ответ.
+
+[Быстрый старт](https://vibecode.bitrix24.tech/docs/quickstart) · [Deploy API](https://vibecode.bitrix24.tech/docs/infra/deploy/deploy) · [Секреты приложения](https://vibecode.bitrix24.tech/docs/applications/app-secrets)
+
 ## Источники и другие примеры
 
 [Исходный шаблон](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
