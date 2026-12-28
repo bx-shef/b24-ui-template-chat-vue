@@ -6,7 +6,7 @@
 
 Чат с сервером Nitro, потоковыми ответами и историей в SQLite. Введите вопрос и проверьте доступность отправки. С настроенной моделью создайте два диалога, откройте первый мышью, второй клавишей Enter. Обновите страницу и сверьте сообщения и адрес.
 
-[Публичное демо](https://chat-vue.templates.bx-shef.by/) · [Браузерная проверка](../tests/browser.cjs)
+[Оригинал Nuxt UI для сравнения](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967) · [Публичное демо](https://chat-vue.templates.bx-shef.by/) · [Браузерная проверка](../tests/browser.cjs)
 
 ## Архитектура и зависимости
 
@@ -24,8 +24,8 @@ Vue 3 и Vite. [Маршруты](../src/pages/) и [компоненты](../sr
 
 ```sh
 npm run lint
-npm run typecheck
 npm run build
+npm run typecheck
 npm run test
 ```
 
@@ -35,7 +35,7 @@ npm run test
 
 Создайте ветку от актуальной `main`. Следуйте [правилам проекта](../AGENTS.md), приложите результаты проверки к PR. После ревью и успешного CI изменения попадают в `main`.
 
-[Template images](https://github.com/bx-shef/b24-ui/actions/workflows/template-images.yml) собирает демо из `main` по [каталогу](https://github.com/bx-shef/b24-ui/blob/main/docs/content/templates.yml). В [манифесте стенда](https://chat-vue.templates.bx-shef.by/template-build.json) сравните `sourceSha` с [последним коммитом](https://github.com/bx-shef/b24-ui-template-chat-vue/commits/main/). Поле `runId` указывает на запуск сборки в b24-ui. При расхождении проверьте [порядок выкладки](https://github.com/bx-shef/b24-ui/blob/main/deploy/templates/README.md). Обновлять SHA вручную не требуется.
+[Template images](https://github.com/bx-shef/b24-ui/actions/workflows/template-images.yml) собирает демо из `main` по [каталогу](https://github.com/bx-shef/b24-ui/blob/main/docs/content/templates.yml). Сборка заменяет [локальную заготовку](../template-build.json). В [манифесте стенда](https://chat-vue.templates.bx-shef.by/template-build.json) сравните `sourceSha` с [последним коммитом](https://github.com/bx-shef/b24-ui-template-chat-vue/commits/main/). Поле `runId` указывает на запуск сборки в b24-ui. При расхождении проверьте [порядок выкладки](https://github.com/bx-shef/b24-ui/blob/main/deploy/templates/README.md). Обновлять SHA вручную не требуется.
 
 ## Открытые задачи
 
