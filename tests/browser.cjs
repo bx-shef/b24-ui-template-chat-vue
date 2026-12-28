@@ -27,6 +27,12 @@ async function verify(browser, width, colorScheme) {
       await page.locator('#app:has(*)').waitFor({ state: 'attached' })
     }
     await visit('/')
+    const air = await page.locator('.chat-suggestions .ui-btn').first().evaluate((button) => {
+      const style = getComputedStyle(button)
+      return [style.getPropertyValue('--ui-btn-color').trim(), style.getPropertyValue('--ui-color-design-outline-na-content').trim()]
+    })
+    assert.ok(air[1])
+    assert.equal(air[0], air[1], 'Подсказки используют цвет текста Air без локальной перекраски')
     await page.getByRole('button', { name: 'Доступ к модели' }).locator('svg').waitFor()
     await page.getByRole('button', { name: 'Отправить', exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Диктовка', exact: true }).count(), 0)
