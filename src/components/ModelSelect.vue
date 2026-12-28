@@ -38,7 +38,7 @@ const modelItems = computed(() => config.value.models.map(item => {
     :b24ui="{ item: 'rounded-md data-highlighted:bg-elevated', viewport: 'p-1' }"
     value-key="value"
     size="sm"
-    aria-label="Выбрать модель"
+    :aria-label="[modelItems.find(item => item.value === model)?.label, 'Выбрать модель'].filter(Boolean).join(' — ')"
     color="air-tertiary-no-accent"
   />
   <B24Modal v-model:open="open" :b24ui="{ body: 'pb-6' }" title="Доступ к модели">
