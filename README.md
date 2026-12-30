@@ -2,6 +2,8 @@
 
 # Chat Vue · Bitrix24 UI
 
+[![Поддерживается деплой в Битрикс24 Вайбкод](https://img.shields.io/badge/%D0%91%D0%B8%D1%82%D1%80%D0%B8%D0%BA%D1%8124-%D0%92%D0%B0%D0%B9%D0%B1%D0%BA%D0%BE%D0%B4-147D93)](docs/VIBECODE.md#github-actions)
+
 Чат с ИИ на Vue 3, Vite и Bitrix24 UI — шаблон для команд, которым нужен свой чат с потоковыми ответами, историей диалогов и подключением модели на сервере.
 
 [![Chat Vue — готовый шаблон приложения](screenshots/readme-cover.webp)](https://chat-vue.templates.bx-shef.by/)
@@ -95,3 +97,11 @@ node tests/live-provider.cjs
 В GitHub Actions выберите ревизию в **Run workflow** и включите `live_provider`. Задайте переменные репозитория `CHAT_SMOKE_PROVIDER` и `CHAT_SMOKE_MODEL`, секрет `CHAT_SMOKE_API_KEY` и, для совместимого API, переменную `CHAT_SMOKE_BASE_URL`. Workflow запускает собранный сервер на loopback. В обычных проверках pull request этот шаг пропускается.
 
 Создание диалогов в открытом демо ограничено 40 на посетителя и 600 на стенд за час. Лимит генерации отдельный. Счётчик действует на один серверный процесс и сбрасывается при перезапуске. При превышении API возвращает HTTP 429 с Retry-After.
+
+## Развёртывание
+
+### Битрикс24 Вайбкод
+
+1. [Настройте доступ к серверу](docs/VIBECODE.md#github-actions) один раз.
+2. В GitHub откройте **Actions → Вайбкод → Run workflow** и выберите `main`.
+3. После успешного запуска откройте приложение в кабинете Вайбкода.
