@@ -2,6 +2,8 @@
 
 # Chat Vue · Bitrix24 UI
 
+[![Поддерживается деплой в Битрикс24 Вайбкод](https://img.shields.io/badge/%D0%91%D0%B8%D1%82%D1%80%D0%B8%D0%BA%D1%8124-%D0%92%D0%B0%D0%B9%D0%B1%D0%BA%D0%BE%D0%B4-147D93)](docs/VIBECODE.md#github-actions)
+
 Чат с ИИ на Vue 3, Vite и Bitrix24 UI — шаблон для команд, которым нужен свой чат с потоковыми ответами, историей диалогов и подключением модели на сервере.
 
 [![Chat Vue — готовый шаблон приложения](screenshots/readme-cover.webp)](https://chat-vue.templates.bx-shef.by/)
@@ -68,31 +70,6 @@ node --env-file=.env .output/server/index.mjs
 
 [Мобильный экран](screenshots/mobile.png) · [Переписка на компьютере](screenshots/conversation-desktop.png) · [Переписка на телефоне](screenshots/conversation-mobile.png)
 
-## Деплой в Битрикс24 Вайбкод
-
-Для шаблона `chat-vue` используйте профиль `catalog`. Добавьте его в корневой `vibecode.json`, сохранив другие профили, и закоммитьте файл. GitHub Action читает конфигурацию из HEAD.
-
-```json
-{
-  "catalog": {
-    "runtime": "node24",
-    "directory": ".output",
-    "start": "node server/index.mjs",
-    "healthPath": "/"
-  }
-}
-```
-
-На Linux с Node.js 24 выполните `npm ci` и `npm run build`. В корень архива попадает содержимое `.output`. Из корня архива сервер запускается командой `node server/index.mjs` на порту 3000.
-
-[Скопируйте workflow из Starter](https://github.com/bx-shef/b24-ui-template-starter/blob/343b5c5d4dae949ec00beeef75dd35ca901beb8b/docs/VIBECODE.md#пример-workflow-для-каталога). Сначала проверьте упаковку с выключенным `deploy`. Для отправки в приватное приложение Galaxy укажите VIBE_SERVER_ID и передайте VIBE_API_KEY и полный VIBE_ENV_JSON только защищённому шагу публикации. При обновлении укажите версию снимка в `base`.
-
-Настройте на сервере `CHAT_PROVIDER`, `CHAT_API_KEY`, `CHAT_MODEL`, `CHAT_DATA_DIR`, `SESSION_SECRET`. Для каталога данных требуется постоянное хранилище с правом записи. Храните ключи в секретах приложения, исключите их из клиентской сборки и логов.
-
-После публикации проверьте `/`. Оставьте npm postbuild включённым. Он переносит миграции в `.output`. Убедитесь, что `/api/provider` возвращает JSON. Публикация одного `dist` лишит чат API. С настроенным провайдером отправьте вопрос и проверьте потоковый ответ.
-
-[Быстрый старт](https://vibecode.bitrix24.tech/docs/quickstart) · [Deploy API](https://vibecode.bitrix24.tech/docs/infra/deploy/deploy) · [Секреты приложения](https://vibecode.bitrix24.tech/docs/applications/app-secrets)
-
 ## Источники и другие примеры
 
 [Исходный шаблон](https://github.com/nuxt-ui-templates/chat-vue/tree/ce4ef47b8dab1018ea6716750a3c6e53e3767967)
@@ -120,3 +97,11 @@ node tests/live-provider.cjs
 В GitHub Actions выберите ревизию в **Run workflow** и включите `live_provider`. Задайте переменные репозитория `CHAT_SMOKE_PROVIDER` и `CHAT_SMOKE_MODEL`, секрет `CHAT_SMOKE_API_KEY` и, для совместимого API, переменную `CHAT_SMOKE_BASE_URL`. Workflow запускает собранный сервер на loopback. В обычных проверках pull request этот шаг пропускается.
 
 Создание диалогов в открытом демо ограничено 40 на посетителя и 600 на стенд за час. Лимит генерации отдельный. Счётчик действует на один серверный процесс и сбрасывается при перезапуске. При превышении API возвращает HTTP 429 с Retry-After.
+
+## Развёртывание
+
+### Битрикс24 Вайбкод
+
+1. [Настройте доступ к серверу](docs/VIBECODE.md#github-actions) один раз.
+2. В GitHub откройте **Actions → Вайбкод → Run workflow** и выберите `main`.
+3. После успешного запуска откройте приложение в кабинете Вайбкода.
