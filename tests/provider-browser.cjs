@@ -3,7 +3,22 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { chromium } = require('playwright')
 
-test('Выбор модели, OAuth, диктовка с микрофоном и отправка изображения', async t => {
+async function waitForStream(response) {
+  let timer
+  try {
+    const failure = await Promise.race([
+      response.finished(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Поток ответа не завершился за 30 секунд')), 30000)
+      })
+    ])
+    assert.equal(failure, null)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+test('Выбор модели, OAuth, диктовка с микрофоном и отправка изображения', { timeout: 90000 }, async t => {
   const { createServerFixture } = await import('./fixtures/server.mjs')
   const url = await createServerFixture(t)
   const browser = await chromium.launch({
@@ -115,7 +130,7 @@ test('Выбор модели, OAuth, диктовка с микрофоном �
   assert.deepEqual(errors, [])
 })
 
-test('В открытом демо можно продолжить текстом после попытки вставить файл', async t => {
+test('В открытом демо можно продолжить текстом после попытки вставить файл', { timeout: 90000 }, async t => {
   const { createServerFixture } = await import('./fixtures/server.mjs')
   const url = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -165,7 +180,7 @@ test('В открытом демо можно продолжить тексто�
   assert.ok(await attach.isEnabled())
 })
 
-test('После 413 и 503 повтор сохраняет исправленный вопрос и его идентификатор', async t => {
+test('После 413 и 503 повтор сохраняет исправленный вопрос и его идентификатор', { timeout: 90000 }, async t => {
   const { createServerFixture } = await import('./fixtures/server.mjs')
   const origin = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
 
@@ -215,7 +230,7 @@ test('После 413 и 503 повтор сохраняет исправленн
   assert.equal(await page.getByText(long, { exact: true }).count(), 0)
 })
 
-test('Отказ в правке сохраняет историю, принятая правка заменяет продолжение', async t => {
+test('Отказ в правке сохраняет историю, принятая правка заменяет продолжение', { timeout: 90000 }, async t => {
   const { createServerFixture } = await import('./fixtures/server.mjs')
   const origin = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
 
@@ -231,7 +246,7 @@ test('Отказ в правке сохраняет историю, принят
   await input.fill('Второй вопрос')
   const posted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/chats/'))
   await input.press('Enter')
-  await (await posted).finished()
+  await waitForStream(await posted)
   await page.getByText('first-model Второй вопрос', { exact: true }).first().waitFor()
   const api = new URL(page.url()).pathname.replace('/chat/', '/api/chats/')
   const history = () => page.evaluate(async path => (await (await fetch(path)).json()).messages, api)
@@ -259,7 +274,7 @@ test('Отказ в правке сохраняет историю, принят
   await page.locator('textarea').first().fill('Правка')
   const accepted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(api))
   await save.click()
-  await (await accepted).finished()
+  await waitForStream(await accepted)
   await page.getByText('first-model Правка', { exact: true }).first().waitFor()
   await page.reload()
   await page.getByText('Правка', { exact: true }).first().waitFor()
@@ -272,7 +287,7 @@ test('Отказ в правке сохраняет историю, принят
   assert.deepEqual(deletes, [])
 })
 
-test('Повтор ответа сохраняет историю при отказе и заменяет продолжение только после успеха', async t => {
+test('Повтор ответа сохраняет историю при отказе и заменяет продолжение только после успеха', { timeout: 90000 }, async t => {
   const { createServerFixture } = await import('./fixtures/server.mjs')
   const origin = await createServerFixture(t, 'deepseek', { env: { CHAT_PUBLIC_ACCESS: '1', AI_GATEWAY_API_KEY: '' } })
 
@@ -288,7 +303,7 @@ test('Повтор ответа сохраняет историю при отк�
   await input.fill('Второй вопрос')
   const posted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/chats/'))
   await input.press('Enter')
-  await (await posted).finished()
+  await waitForStream(await posted)
   await page.getByText('first-model Второй вопрос', { exact: true }).first().waitFor()
   const api = new URL(page.url()).pathname.replace('/chat/', '/api/chats/')
   const history = () => page.evaluate(async path => (await (await fetch(path)).json()).messages, api)

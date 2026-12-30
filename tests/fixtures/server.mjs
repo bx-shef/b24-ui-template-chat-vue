@@ -28,7 +28,13 @@ export async function createServerFixture(t, provider = 'deepseek', { dataDir, t
     if (child.exitCode === null && child.signalCode === null) {
       const stopped = once(child, 'exit')
       child.kill()
-      await stopped
+      // A keep-alive connection can delay graceful termination past the test.
+      const forceStop = globalThis.setTimeout(() => child.kill('SIGKILL'), 5000)
+      try {
+        await stopped
+      } finally {
+        clearTimeout(forceStop)
+      }
     }
     if (!dataDir) await rm(data, { recursive: true, force: true })
   })
