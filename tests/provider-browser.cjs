@@ -310,12 +310,27 @@ test('Повтор ответа сохраняет историю при отк�
   await page.getByText('Второй вопрос', { exact: true }).first().waitFor()
   assert.deepEqual(await history(), before)
 
+  // Chromium can discard an SSE body before CDP reads it. Observe a clone
+  // of this retry in the page and let the chat consume the original stream.
+  await page.evaluate(path => {
+    const original = window.fetch
+    window.fetch = async (input, init) => {
+      const response = await original.call(window, input, init)
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+      if (method === 'POST' && response.url === new URL(path, location.origin).href) {
+        window.fetch = original
+        window.retryStream = response.clone().text()
+      }
+      return response
+    }
+  }, api)
   const accepted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(api))
   await retry.click()
   const response = await accepted
   assert.equal(response.status(), 200)
   assert.deepEqual(response.request().postDataJSON().retry, { answer: before[1].id, last: before[3].id })
-  assert.match(await response.text(), /data-replaced/)
+  await page.waitForFunction(() => Boolean(window.retryStream), null, { timeout: 5000 })
+  assert.match(await page.evaluate(() => window.retryStream), /data-replaced/)
   await retry.waitFor()
   assert.equal(await page.getByText('Второй вопрос', { exact: true }).count(), 0)
   await page.reload()
